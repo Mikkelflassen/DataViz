@@ -12,10 +12,6 @@
 
   --jury: #2a78d6; --tele: #eb6834;
 
-  /* voting blocs: one hue per group, none of them the red or blue of the favoritism scale */
-  --bloc-1: #008f88; --bloc-2: #e6a117; --bloc-3: #6a45ad;
-  --bloc-4: #58b34a; --bloc-5: #e06aa9; --bloc-6: #8a4a1c;
-  --bloc-7: #39485e; --bloc-8: #a3a23c;
   --no-bloc: #c7c8d2;
 
   --logo-bg: #15151b; --logo-land: #5b5c6b;
@@ -33,7 +29,7 @@
     --sea: #16171c; --land: #24252c; --accent: #55b8c4;
     --neg2: #6aa6f0; --neg1: #2b5591; --mid: #3a3a43; --pos1: #8e3a33; --pos2: #ef6b62;
     --jury: #3987e5; --tele: #d95926;
-    --bloc-1: #2bb8af; --bloc-2: #e0a02a; --bloc-3: #a288e3; --bloc-4: #6cc45c; --bloc-5: #e57fb6; --bloc-6: #c07a45; --bloc-7: #8fa0b8; --bloc-8: #c2c15a; --no-bloc: #3b3c47;
+    --no-bloc: #3b3c47;
     --logo-bg: #26262e; --logo-land: #6a6b7a;
     color-scheme: dark;
   }
@@ -45,7 +41,7 @@
   --sea: #16171c; --land: #24252c; --accent: #55b8c4;
   --neg2: #6aa6f0; --neg1: #2b5591; --mid: #3a3a43; --pos1: #8e3a33; --pos2: #ef6b62;
   --jury: #3987e5; --tele: #d95926;
-  --bloc-1: #2bb8af; --bloc-2: #e0a02a; --bloc-3: #a288e3; --bloc-4: #6cc45c; --bloc-5: #e57fb6; --bloc-6: #c07a45; --bloc-7: #8fa0b8; --bloc-8: #c2c15a; --no-bloc: #3b3c47;
+  --no-bloc: #3b3c47;
   --logo-bg: #26262e; --logo-land: #6a6b7a;
   color-scheme: dark;
 }
