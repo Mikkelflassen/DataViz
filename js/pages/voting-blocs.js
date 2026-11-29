@@ -2,7 +2,7 @@
 //
 // Two linked views of the same blocs: a matrix sorted by the clustering, and the map.
 // Only strong blocs are marked. Countries that favour nobody in particular stay unmarked.
-/* global d3 */
+/* global d3, topojson */
 
 import { startPage, onThemeChange } from '../shared/page.js';
 import { loadCountries, loadVotes, pairAverages, pairKey, signed, yearsLabel, FIRST_YEAR, LAST_YEAR } from '../shared/data.js';
@@ -14,13 +14,70 @@ import { clusterBySimilarity } from '../analysis/cluster.js';
 
 const $ = id => document.getElementById(id);
 
-// Each region has a colour it gets first, so "the Nordic bloc" keeps its colour when the slider moves.
-const REGION_SLOT = { Nordic: 1, Balkan: 2, 'Ex-Soviet': 3, Southern: 4, Western: 5, Central: 6 };
-const MAX_BLOCS = 8;                            // one per colour in css/site.css
-const DARK_INK_SLOTS = new Set([2, 4, 5, 8]);   // amber, green, pink and olive need dark text
+// Paul Tol's Muted palette: https://sronpersonalpages.nl/~pault/
+const PALETTE = ['#44AA99', '#DDCC77', '#332288', '#117733', '#CC6677', '#882255', '#88CCEE', '#999933', '#AA4499'];
+const REGION_COLOUR = { Nordic: 0, Balkan: 1, 'Ex-Soviet': 2, Southern: 3, Western: 4, Central: 5 };
+const MAX_BLOCS = 8;
+const DARK_INK = new Set([0, 1, 4, 6, 7]);
+
+// Keep these easily confused pairs apart, including teal/rose for red-green colour vision.
+const SIMILAR_COLOURS = [[0, 3], [0, 4], [0, 6], [1, 7], [2, 5], [2, 8],
+  [3, 4], [3, 7], [4, 8], [5, 8]];
+const similar = (a, b) => SIMILAR_COLOURS.some(([x, y]) => (a === x && b === y) || (a === y && b === x));
+
+function assignBlocColours(blocs, countryBorders) {
+  const ordered = d3.sort(blocs, bloc => -bloc.members.length);
+  const blocByCountry = new Map(ordered.flatMap((bloc, i) => bloc.members.map(id => [id, i])));
+  const neighbours = ordered.map(() => new Set());
+  for (const [a, b] of countryBorders) {
+    const first = blocByCountry.get(a), second = blocByCountry.get(b);
+    if (first == null || second == null || first === second) continue;
+    neighbours[Math.max(first, second)].add(Math.min(first, second));
+  }
+
+  const choices = ordered.map(bloc => [...new Set([
+    ...bloc.regions.map(([region]) => REGION_COLOUR[region]).filter(index => index != null),
+    ...PALETTE.keys(),
+  ])]);
+  const assigned = [];
+  let best = [], fewestConflicts = Infinity;
+
+  // Try regional preferences first. Backtrack if they put similar colours across a border.
+  function search(i, conflicts, used) {
+    if (conflicts >= fewestConflicts) return;
+    if (i === ordered.length) {
+      best = [...assigned];
+      fewestConflicts = conflicts;
+      return;
+    }
+    for (const index of choices[i]) {
+      const bit = 1 << index;
+      if (used & bit) continue;
+      let total = conflicts;
+      for (const neighbour of neighbours[i]) {
+        if (similar(index, assigned[neighbour])) total++;
+      }
+      assigned[i] = index;
+      search(i + 1, total, used | bit);
+      if (fewestConflicts === 0) return;
+    }
+  }
+
+  search(0, 0, 0);
+  ordered.forEach((bloc, i) => {
+    bloc.colour = PALETTE[best[i]];
+    bloc.ink = DARK_INK.has(best[i]) ? '#15151b' : '#ffffff';
+  });
+}
 
 startPage(async () => {
   const [countries, votes, topology] = await Promise.all([loadCountries(), loadVotes(), d3.json('data/europe.topo.json')]);
+  const geometries = topology.objects.c.geometries;
+  const countryBorders = topojson.neighbors(geometries).flatMap((neighbours, i) => {
+    const id = geometries[i].properties.c;
+    return neighbours.filter(j => j > i && id && geometries[j].properties.c)
+      .map(j => [id, geometries[j].properties.c]);
+  });
   const byId = new Map(countries.map(c => [c.id, c]));
   const nameOf = id => byId.get(id).name;
 
@@ -71,17 +128,9 @@ startPage(async () => {
     const blocs = all.filter(b => kept.has(b));
     hiddenBlocs = all.length - blocs.length;
 
-    // colours: biggest blocs choose first, each takes its main region's colour if it is still free
-    const used = new Set();
-    for (const bloc of d3.sort(blocs, b => -b.members.length)) {
-      const preferred = bloc.regions.map(([region]) => REGION_SLOT[region]);
-      bloc.slot = [...preferred, ...d3.range(1, MAX_BLOCS + 1)].find(slot => !used.has(slot));
-      used.add(bloc.slot);
-    }
+    assignBlocColours(blocs, countryBorders);
     blocs.forEach((bloc, i) => {
       bloc.letter = String.fromCharCode(65 + i);
-      bloc.colour = `var(--bloc-${bloc.slot})`;
-      bloc.ink = DARK_INK_SLOTS.has(bloc.slot) ? '#15151b' : '#ffffff';
       bloc.name = `Group ${bloc.letter}`;
     });
     return blocs;
@@ -99,7 +148,6 @@ startPage(async () => {
     enter: (e, id) => focusCountry(id),
     move: (e, id) => tooltip.show(e, countryTip(id)),
     leave: () => { focusBloc(null); tooltip.hide(); },
-    click: (e, id) => { location.href = `index.html#${id}`; },
   });
 
   let blocs = [];
