@@ -152,8 +152,8 @@ startPage(async () => {
       .on('mouseleave', () => tooltip.hide())
       .on('click', (e, d) => setFocus(d.id))
       .attr('fill', d => (single(d) ? 'var(--surface)' : sideColour(d)))
-      .attr('stroke', d => (d.id === state.focus ? 'var(--fg)' : single(d) ? sideColour(d) : 'var(--surface)'))
-      .attr('stroke-width', d => (d.id === state.focus ? 3 : 2))
+      .attr('stroke', d => (d.id === state.focus ? 'var(--fg-2)' : single(d) ? sideColour(d) : 'var(--surface)'))
+      .attr('stroke-width', d => (d.id === state.focus ? 1.5 : 2))
       .attr('r', d => (d.id === state.focus ? RADIUS + 2 : RADIUS))
       .transition().duration(350)
       .attr('cx', d => at.get(d.id)[0]).attr('cy', d => at.get(d.id)[1]).attr('opacity', 1);
