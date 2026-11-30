@@ -2,7 +2,7 @@
 svg.wide { min-width: 720px; }
 .note { font-size: 12px; fill: var(--muted); }
 /* Okabe-Ito colour-blind-safe palette, used as given and the same in light and dark mode */
-#regions, .keys-regions { --oi-sky: #56B4E9; --oi-blue: #0072B2; --oi-orange: #E69F00; --oi-vermillion: #D55E00; }
+#blocs-chart, .keys-kinds { --oi-sky: #56B4E9; --oi-blue: #0072B2; --oi-orange: #E69F00; --oi-vermillion: #D55E00; }
 .vbar.jury-old .fill { fill: var(--oi-sky); }
 .vbar.jury-new .fill { fill: var(--oi-blue); }
 .vbar.tele-old .fill { fill: var(--oi-orange); }
@@ -16,7 +16,9 @@ svg.wide { min-width: 720px; }
 .glabel { font-size: 13px; font-weight: 700; fill: var(--fg); cursor: help; text-decoration: underline dotted; text-underline-offset: 3px; outline: none; }
 .glabel:hover, .glabel:focus-visible { fill: var(--accent); }
 .glabel.other { font-weight: 500; fill: var(--fg-2); }
-.keys-regions .swatch.c-oi-sky { --c: var(--oi-sky); border: 0; }
-.keys-regions .swatch.c-oi-blue { --c: var(--oi-blue); border: 0; }
-.keys-regions .swatch.c-oi-orange { --c: var(--oi-orange); border: 0; }
-.keys-regions .swatch.c-oi-vermillion { --c: var(--oi-vermillion); border: 0; }
+.keys-kinds .swatch.c-oi-sky { --c: var(--oi-sky); border: 0; }
+.keys-kinds .swatch.c-oi-blue { --c: var(--oi-blue); border: 0; }
+.keys-kinds .swatch.c-oi-orange { --c: var(--oi-orange); border: 0; }
+.keys-kinds .swatch.c-oi-vermillion { --c: var(--oi-vermillion); border: 0; }
+.bval.none { fill: var(--muted); font-weight: 500; }
+.bloc-settings { margin: 4px 0 10px; font-size: 13px; color: var(--fg-2); }

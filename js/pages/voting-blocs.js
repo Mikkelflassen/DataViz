@@ -5,135 +5,36 @@
 /* global d3, topojson */
 
 import { startPage, onThemeChange } from '../shared/page.js';
-import { loadCountries, loadVotes, pairAverages, pairKey, signed, yearsLabel, FIRST_YEAR, LAST_YEAR } from '../shared/data.js';
+import { loadCountries, loadVotes, signed, yearsLabel, FIRST_YEAR, LAST_YEAR } from '../shared/data.js';
 import { createEuropeMap } from '../shared/europe-map.js';
 import { createFavoritismScale, drawFavoritismLegend } from '../shared/favoritism-scale.js';
 import { createYearRange, wirePresets } from '../shared/year-range.js';
 import { createTooltip } from '../shared/tooltip.js';
-import { clusterBySimilarity } from '../analysis/cluster.js';
+import { analyseVotes, countryBorders as bordersOf, describeBlocs as findBlocs, loadBlocSettings, saveBlocSettings } from '../analysis/blocs.js';
 
 const $ = id => document.getElementById(id);
 
-// Paul Tol's Muted palette: https://sronpersonalpages.nl/~pault/
-const PALETTE = ['#44AA99', '#DDCC77', '#332288', '#117733', '#CC6677', '#882255', '#88CCEE', '#999933', '#AA4499'];
-const REGION_COLOUR = { Nordic: 0, Balkan: 1, 'Ex-Soviet': 2, Southern: 3, Western: 4, Central: 5 };
-const MAX_BLOCS = 8;
-const DARK_INK = new Set([0, 1, 4, 6, 7]);
-
-// Keep these easily confused pairs apart, including teal/rose for red-green colour vision.
-const SIMILAR_COLOURS = [[0, 3], [0, 4], [0, 6], [1, 7], [2, 5], [2, 8],
-  [3, 4], [3, 7], [4, 8], [5, 8]];
-const similar = (a, b) => SIMILAR_COLOURS.some(([x, y]) => (a === x && b === y) || (a === y && b === x));
-
-function assignBlocColours(blocs, countryBorders) {
-  const ordered = d3.sort(blocs, bloc => -bloc.members.length);
-  const blocByCountry = new Map(ordered.flatMap((bloc, i) => bloc.members.map(id => [id, i])));
-  const neighbours = ordered.map(() => new Set());
-  for (const [a, b] of countryBorders) {
-    const first = blocByCountry.get(a), second = blocByCountry.get(b);
-    if (first == null || second == null || first === second) continue;
-    neighbours[Math.max(first, second)].add(Math.min(first, second));
-  }
-
-  const choices = ordered.map(bloc => [...new Set([
-    ...bloc.regions.map(([region]) => REGION_COLOUR[region]).filter(index => index != null),
-    ...PALETTE.keys(),
-  ])]);
-  const assigned = [];
-  let best = [], fewestConflicts = Infinity;
-
-  // Try regional preferences first. Backtrack if they put similar colours across a border.
-  function search(i, conflicts, used) {
-    if (conflicts >= fewestConflicts) return;
-    if (i === ordered.length) {
-      best = [...assigned];
-      fewestConflicts = conflicts;
-      return;
-    }
-    for (const index of choices[i]) {
-      const bit = 1 << index;
-      if (used & bit) continue;
-      let total = conflicts;
-      for (const neighbour of neighbours[i]) {
-        if (similar(index, assigned[neighbour])) total++;
-      }
-      assigned[i] = index;
-      search(i + 1, total, used | bit);
-      if (fewestConflicts === 0) return;
-    }
-  }
-
-  search(0, 0, 0);
-  ordered.forEach((bloc, i) => {
-    bloc.colour = PALETTE[best[i]];
-    bloc.ink = DARK_INK.has(best[i]) ? '#15151b' : '#ffffff';
-  });
-}
-
 startPage(async () => {
   const [countries, votes, topology] = await Promise.all([loadCountries(), loadVotes(), d3.json('data/europe.topo.json')]);
-  const geometries = topology.objects.c.geometries;
-  const countryBorders = topojson.neighbors(geometries).flatMap((neighbours, i) => {
-    const id = geometries[i].properties.c;
-    return neighbours.filter(j => j > i && id && geometries[j].properties.c)
-      .map(j => [id, geometries[j].properties.c]);
-  });
+  const countryBorders = bordersOf(topology);
   const byId = new Map(countries.map(c => [c.id, c]));
   const nameOf = id => byId.get(id).name;
 
-  const state = { from: FIRST_YEAR, to: LAST_YEAR, threshold: 2.5 };   // threshold: points of mutual favoritism a bloc needs
+  // threshold: points of mutual favoritism a bloc needs. Starts where the user left it last time;
+  // every change is saved, because the bias page shows the same blocs (see analysis/blocs.js).
+  const state = loadBlocSettings();
   const tooltip = createTooltip();
   let colour = createFavoritismScale();
   let model = null;   // the current clustering, see analyse()
 
   // ---------- analysis
 
-  function analyse() {
-    const averages = pairAverages(votes, state.from, state.to);
-    const fav = (giver, receiver) => averages.get(pairKey(giver, receiver));
-    // how much two countries favour each other: the mean of the two directions
-    const mutual = (a, b) => {
-      const there = fav(a, b), back = fav(b, a);
-      return there && back ? (there.fav + back.fav) / 2 : null;
-    };
+  const analyse = () => analyseVotes(votes, state.from, state.to);
 
-    // Drop countries that met too few of the others. Dropping one can push another
-    // below the line, so repeat until nothing changes.
-    let ids = [...new Set([...averages.keys()].flatMap(key => key.split('>')))].sort();
-    for (;;) {
-      const enough = Math.max(8, ids.length / 2);
-      const kept = ids.filter(a => ids.filter(b => b !== a && mutual(a, b) != null).length >= enough);
-      if (kept.length === ids.length) break;
-      ids = kept;
-    }
-
-    const tree = clusterBySimilarity(ids, mutual);
-    return { ids, fav, mutual, tree, included: new Set(ids) };
-  }
-
-  /**
-   * The blocs for the current threshold. Most countries end up in none, which is fine:
-   * they vote differently from year to year. If more blocs clear the threshold than there
-   * are colours, the strongest ones are kept.
-   */
   function describeBlocs() {
-    const { tree, fav } = model;
-    const all = tree.strongGroups(state.threshold).map(members => {
-      const regions = d3.rollups(members, group => group.length, id => byId.get(id).region).sort((a, b) => b[1] - a[1]);
-      const inside = d3.mean(d3.cross(members, members).filter(([a, b]) => a !== b && fav(a, b)), ([a, b]) => fav(a, b).fav);
-      // what a member gets from the rest of its bloc in one final: bigger blocs and closer blocs both count
-      return { members, regions, inside, pull: inside * (members.length - 1), set: new Set(members) };
-    });
-    const kept = new Set(d3.sort(all, b => -b.pull).slice(0, MAX_BLOCS));
-    const blocs = all.filter(b => kept.has(b));
-    hiddenBlocs = all.length - blocs.length;
-
-    assignBlocColours(blocs, countryBorders);
-    blocs.forEach((bloc, i) => {
-      bloc.letter = String.fromCharCode(65 + i);
-      bloc.name = `Group ${bloc.letter}`;
-    });
-    return blocs;
+    const found = findBlocs(model, state.threshold, id => byId.get(id).region, countryBorders);
+    hiddenBlocs = found.hidden;
+    return found.blocs;
   }
 
   // Named after its regions: one region, or the two largest joined with a slash.
@@ -296,6 +197,7 @@ startPage(async () => {
     tooltip.hide();
     if (reanalyse) model = analyse();
     blocs = describeBlocs();
+    saveBlocSettings(state);
     $('matrix-years').textContent = yearsLabel(state.from, state.to);
     renderMatrix();
     renderList();
@@ -308,6 +210,8 @@ startPage(async () => {
     map.relabel(id => blocOf(id)?.letter ?? '', 22);   // the letter says which bloc, so colour is not the only cue
   }
 
+  $('strength').value = state.threshold;
+  $('strength-value').textContent = `+${state.threshold.toFixed(1)}`;
   $('strength').addEventListener('input', e => {
     state.threshold = +e.target.value;
     $('strength-value').textContent = `+${state.threshold.toFixed(1)}`;
@@ -326,6 +230,7 @@ startPage(async () => {
   }
   const slider = createYearRange($('years'), { years: d3.range(FIRST_YEAR, LAST_YEAR + 1), from: state.from, to: state.to, minSteps: 7, onChange: setYears });
   markPreset(state.from, state.to);
+  $('years-value').textContent = yearsLabel(state.from, state.to);
 
   const legend = () => drawFavoritismLegend(d3.select('#legend'), colour);
   onThemeChange(() => { colour = createFavoritismScale(); legend(); render({ reanalyse: false }); });

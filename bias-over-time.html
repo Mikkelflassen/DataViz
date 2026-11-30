@@ -10,6 +10,7 @@
   <link rel="stylesheet" href="css/site.css">
   <link rel="stylesheet" href="css/bias-over-time.css">
   <script src="js/vendor/d3.min.js" defer></script>
+  <script src="js/vendor/topojson-client.min.js" defer></script>
   <script type="module" src="js/pages/bias-over-time.js"></script>
 </head>
 <body>
@@ -21,13 +22,13 @@
     <button type="button" class="help" aria-label="Summary" aria-controls="h-page" aria-expanded="false">?</button>
   </header>
 
-  <section class="stage" aria-labelledby="regions-title">
+  <section class="stage" aria-labelledby="blocs-title">
     <div class="stage-head">
       <div class="ttl">
-        <h2 id="regions-title">Extra points to countries in the same region, by who voted</h2>
-        <button type="button" class="help" aria-label="About this chart" aria-controls="h-regions" aria-expanded="false">?</button>
+        <h2 id="blocs-title">Extra points to countries in the same bloc, by who voted</h2>
+        <button type="button" class="help" aria-label="About this chart" aria-controls="h-blocs" aria-expanded="false">?</button>
       </div>
-      <div class="keys keys-regions">
+      <div class="keys keys-kinds">
         <span class="key"><i class="swatch c-oi-sky"></i>Juries 1957–1996</span>
         <span class="key"><i class="swatch c-oi-blue"></i>Jury 2016–2023</span>
         <span class="key"><i class="swatch c-oi-orange"></i>Televote 2004–2008</span>
@@ -35,16 +36,17 @@
         <span class="key"><i class="swatch c-ci"></i>95% interval</span>
       </div>
     </div>
-    <div class="scroll"><svg id="regions" class="wide" role="img" aria-label="Grouped bar chart: per region, the extra points countries gave songs from their own region, for juries 1957–1996, televote 2004–2008, and jury and televote 2016–2023"></svg></div>
+    <p class="bloc-settings" id="bloc-settings"></p>
+    <div class="scroll"><svg id="blocs-chart" class="wide" role="img" aria-label="Grouped bar chart: per voting bloc, the extra points members gave songs from their own bloc, for juries 1957–1996, televote 2004–2008, and jury and televote 2016–2023"></svg></div>
   </section>
 </main>
 
 <div class="help-pop" id="h-page" role="tooltip" hidden>
   <p><b>Favoritism</b>: the points a country gave a song minus the average the other countries gave it. Greece gives Cyprus 12, the others give Cyprus 3 on average: +9.</p>
 </div>
-<div class="help-pop" id="h-regions" role="tooltip" hidden>
+<div class="help-pop" id="h-blocs" role="tooltip" hidden>
   <p><b>Extra points</b>: how many more points a country gave a song than the other countries gave the same song. Norway gives Sweden 10, the others give Sweden 4 on average: +6.</p>
-  <p>Only years in which every country voted the same way. Regions with few votes lean on the average of all regions; the line through a bar shows how certain it is. Hover a region's name for its countries.</p>
+  <p>The blocs are the ones on the Voting blocs page; change its years or minimum strength there. Only years in which every country voted the same way. Blocs with few votes lean on the average of all blocs; the line through a bar shows how certain it is. Hover a bloc's name for its countries.</p>
 </div>
 </body>
 </html>
