@@ -63,11 +63,13 @@ export function renderBlocBias(svgNode, tooltip, { bars, blocs, nameOf, mode = '
 
   // bloc names: the only hover target, also reachable with the keyboard
   const members = g => g.bloc.members.map(nameOf).sort().join(', ');
-  const tipFor = g => (g.bloc ? `<b>${g.bloc.name}</b><br><span class="m">${members(g)}</span>`
+  // a bloc of two countries is named after them here (only on this page; the blocs page keeps "Group A")
+  const shownName = g => (g.bloc?.pair ? g.bloc.members.map(nameOf).join(' – ') : NAME(g.s));
+  const tipFor = g => (g.bloc ? `<b>${shownName(g)}</b><br><span class="m">${members(g)}</span>`
     : `<b>${other.name}</b><br><span class="m">${other.tip}</span>`);
   group.append('text').attr('class', g => `glabel${g.bloc ? '' : ' other'}`).attr('x', x0.bandwidth() / 2).attr('y', labelY)
     .attr('text-anchor', 'middle').attr('tabindex', 0).attr('role', 'button')
-    .attr('aria-label', g => `${NAME(g.s)}: ${g.bloc ? members(g) : other.tip}`)
+    .attr('aria-label', g => `${shownName(g)}: ${g.bloc ? members(g) : other.tip}`)
     .each(function (g) {
       // a bloc of two countries is named after them, one name per line so they fit the column
       const lines = g.bloc?.pair ? g.bloc.members.map(nameOf) : [NAME(g.s)];

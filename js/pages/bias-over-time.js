@@ -38,7 +38,7 @@ startPage(async () => {
 
   const settings = loadBlocSettings();
   const model = analyseVotes(votes, settings.from, settings.to);
-  const { blocs } = describeBlocs(model, settings.threshold, id => byId.get(id).region, countryBorders(topology), nameOf);
+  const { blocs } = describeBlocs(model, settings.threshold, id => byId.get(id).region, countryBorders(topology));
 
   const regions = d3.groups(countries, c => c.region).map(([name, list]) => ({ name, members: list.map(c => c.id) }));
 

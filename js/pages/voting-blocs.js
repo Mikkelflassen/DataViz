@@ -32,7 +32,7 @@ startPage(async () => {
   const analyse = () => analyseVotes(votes, state.from, state.to);
 
   function describeBlocs() {
-    const found = findBlocs(model, state.threshold, id => byId.get(id).region, countryBorders, nameOf);
+    const found = findBlocs(model, state.threshold, id => byId.get(id).region, countryBorders);
     hiddenBlocs = found.hidden;
     return found.blocs;
   }
@@ -167,7 +167,7 @@ startPage(async () => {
       .html(b => (!b ? '<span></span><span class="members">No blocs at this threshold.</span>' : `
         <span class="badge" style="background:${b.colour};color:${b.ink}">${b.name}</span>
         ${b.inside == null ? '<span></span>' : `<span class="inside" style="background:${colour(b.inside)};color:${colour.ink(b.inside)}" title="Average favoritism between members">${signed(b.inside)}</span>`}
-        ${b.pair ? '' : `<span class="members">${b.members.map(id => `<a href="index.html#${id}">${nameOf(id)}</a>`).join(', ')}</span>`}`))
+        <span class="members">${b.members.map(id => `<a href="index.html#${id}">${nameOf(id)}</a>`).join(', ')}</span>`))
       .on('mouseenter', (e, b) => focusBloc(b ?? null))
       .on('mouseleave', () => focusBloc(null));
   }

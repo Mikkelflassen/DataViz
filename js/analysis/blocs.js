@@ -236,12 +236,12 @@ function assignColours(lineages, shownSets, regionOf, borders) {
 }
 
 /**
- * The blocs at a strength threshold, with their colour, letter and name, in letter order. The name
- * is "Group A", or for a bloc of two countries simply their names ("Greece – Cyprus"). Most countries end up in none, which is fine: they vote differently from year to year.
+ * The blocs at a strength threshold, with their colour, letter and name ("Group A"), in letter
+ * order. `pair` marks a bloc of two countries (the bias page names those after the countries). Most countries end up in none, which is fine: they vote differently from year to year.
  * If more blocs clear the threshold than can be shown, the most lasting ones (earliest letters) are kept.
  * @returns {{blocs: object[], hidden: number}} hidden: blocs left out because of MAX_BLOCS
  */
-export function describeBlocs(model, threshold, regionOf, borders, nameOf = id => id) {
+export function describeBlocs(model, threshold, regionOf, borders) {
   model.lineages ??= buildLineages(model, regionOf, borders);
   const { lineages, shownAt } = model.lineages;
   const step = d3.least(STEPS, t => Math.abs(t - threshold));
@@ -251,7 +251,7 @@ export function describeBlocs(model, threshold, regionOf, borders, nameOf = id =
     const regions = d3.rollups(members, group => group.length, regionOf).sort((a, b) => b[1] - a[1]);
     const inside = d3.mean(d3.cross(members, members).filter(([a, b]) => a !== b && fav(a, b)), ([a, b]) => fav(a, b).fav);
     return { members, regions, inside, pull: inside * (members.length - 1), set: new Set(members),
-      letter: l.letter, name: members.length === 2 ? members.map(nameOf).join(' – ') : l.name, pair: members.length === 2,
+      letter: l.letter, name: l.name, pair: members.length === 2,
       colour: l.colour, ink: l.ink };
   });
   const present = lineages.filter(l => l.steps.has(step)).length;
