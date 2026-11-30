@@ -82,6 +82,34 @@ startPage(async () => {
   // on the plot can always be found in the list and the other way round.
   let labelled = [];
 
+  // A little jitter (lecture 3, "Add jittering ... but not too much"): dots that would cover each
+  // other are nudged apart so each one can be seen, hovered and clicked. They only move along the
+  // diagonal, so each dot's distance from the jury = televote line (its gap, and its colour side)
+  // stays exact; only its position along the line shifts, and never by more than MAX_NUDGE px.
+  // d3-force uses a fixed random seed, so the same data always gives the same layout.
+  const MAX_NUDGE = RADIUS + 2;
+  function nudge(points) {
+    const along = (dx, dy) => (dx - dy) / Math.SQRT2;   // component along the diagonal (up-right on screen)
+    const nodes = points.map(p => ({ p, x0: p.x, y0: p.y, x: p.x, y: p.y }));
+    const sim = d3.forceSimulation(nodes)
+      .force('x', d3.forceX(n => n.x0).strength(0.15))
+      .force('y', d3.forceY(n => n.y0).strength(0.15))
+      .force('collide', d3.forceCollide(n => (n.p.id === state.focus ? RADIUS + 2 : RADIUS) + 1.5).iterations(3))
+      .stop();
+    for (let i = 0; i < 160; i++) {
+      sim.tick();
+      for (const n of nodes) {
+        const a = Math.max(-MAX_NUDGE, Math.min(MAX_NUDGE, along(n.x - n.x0, n.y - n.y0)));
+        n.x = n.x0 + a / Math.SQRT2;
+        n.y = n.y0 - a / Math.SQRT2;
+        const va = along(n.vx, n.vy);
+        n.vx = va / Math.SQRT2;
+        n.vy = -va / Math.SQRT2;
+      }
+    }
+    return new Map(nodes.map(n => [n.p.id, [n.x, n.y]]));
+  }
+
   function renderScatter(data) {
     const max = Math.max(6, Math.ceil(d3.max(data, d => Math.max(d.jury, d.tele)) || 6));
     const x = d3.scaleLinear([0, max], [MARGIN.left, SIZE - MARGIN.right]);
@@ -116,8 +144,9 @@ startPage(async () => {
     // Dots are keyed by country, so moving the year slider slides each dot to its new place
     // instead of redrawing the plot. That makes it possible to follow one country.
     const single = d => d.finals === 1;
+    const at = nudge(data.map(d => ({ id: d.id, x: x(d.jury), y: y(d.tele) })));
     layer.dots.selectAll('circle').data(data, d => d.id).join(
-      enter => enter.append('circle').attr('class', 'dot').attr('cx', d => x(d.jury)).attr('cy', d => y(d.tele)).attr('opacity', 0),
+      enter => enter.append('circle').attr('class', 'dot').attr('cx', d => at.get(d.id)[0]).attr('cy', d => at.get(d.id)[1]).attr('opacity', 0),
     )
       .on('mousemove', (e, d) => tooltip.show(e, countryTip(d)))
       .on('mouseleave', () => tooltip.hide())
@@ -127,10 +156,10 @@ startPage(async () => {
       .attr('stroke-width', d => (d.id === state.focus ? 3 : 2))
       .attr('r', d => (d.id === state.focus ? RADIUS + 2 : RADIUS))
       .transition().duration(350)
-      .attr('cx', d => x(d.jury)).attr('cy', d => y(d.tele)).attr('opacity', 1);
+      .attr('cx', d => at.get(d.id)[0]).attr('cy', d => at.get(d.id)[1]).attr('opacity', 1);
     layer.dots.selectAll('circle').filter(d => d.id === state.focus).raise();
 
-    renderLabels(data.map(d => ({ ...d, x: x(d.jury), y: y(d.tele) })), y(0));
+    renderLabels(data.map(d => ({ ...d, x: at.get(d.id)[0], y: at.get(d.id)[1] })), y(0));
   }
 
   // Which dots get a name.
