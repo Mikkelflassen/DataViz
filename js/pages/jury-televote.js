@@ -235,8 +235,8 @@ startPage(async () => {
     svg.append('g').selectAll('text').data(AXIS_YEARS).join('text').attr('class', 'tick-label')
       .classed('no-contest', d => d === NO_CONTEST)
       .attr('x', x).attr('y', H - 10).attr('text-anchor', 'middle').text(d => d);
-    // A dumbbell per year shows that year's jury and televote points, and the bar between them is
-    // the gap. A thin line joins each series' dots across the years, only to help the eye follow them.
+    // One jury dot and one televote dot per year. A thin line joins each series' dots across the
+    // years, only to help the eye follow them.
     // Years without a value (2020, or not in the final) are an empty column with a short note.
     const missing = d => d.jury == null;
     const note = svg.append('g').selectAll('text').data(data.filter(missing)).join('text')
@@ -251,16 +251,13 @@ startPage(async () => {
     const shift = { jury: -DOT, tele: DOT };
     const dotX = (d, key) => x(d.year) + (overlap(d) ? shift[key] : 0);
 
-    // thin connecting lines, drawn first so they sit behind the bars and dots
+    // thin connecting lines, drawn first so they sit behind the dots
     svg.append('g').attr('class', 'connect').attr('pointer-events', 'none')
       .selectAll('path').data(['jury', 'tele']).join('path')
       .attr('d', key => d3.line(d => dotX(d, key), d => y(d[key]))(present))
       .attr('fill', 'none').attr('stroke', key => `var(--${key})`).attr('stroke-width', 1.25)
       .attr('stroke-opacity', 0.55).attr('stroke-linejoin', 'round');
 
-    svg.append('g').selectAll('line').data(present).join('line').attr('class', 'gap-bar')
-      .attr('x1', d => x(d.year)).attr('x2', d => x(d.year)).attr('y1', d => y(d.jury)).attr('y2', d => y(d.tele))
-      .attr('stroke', 'var(--line-strong)').attr('stroke-width', 3).attr('stroke-linecap', 'round');
     for (const key of ['jury', 'tele']) {
       svg.append('g').selectAll('circle').data(present).join('circle')
         .attr('cx', d => dotX(d, key)).attr('cy', d => y(d[key])).attr('r', DOT)
