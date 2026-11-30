@@ -6,7 +6,7 @@ import { loadCountries, loadJuryTelevote, signed, yearsLabel } from '../shared/d
 import { createYearRange } from '../shared/year-range.js';
 import { createTooltip } from '../shared/tooltip.js';
 import { createLabelPlacer } from '../shared/label-placement.js';
-import { NO_CONTEST, axisYears, drawNoContestBridge } from '../shared/no-contest.js';
+import { NO_CONTEST, axisYears } from '../shared/no-contest.js';
 
 const $ = id => document.getElementById(id);
 const CONTESTS = [2016, 2017, 2018, 2019, 2021, 2022, 2023];   // no contest in 2020
@@ -239,7 +239,7 @@ startPage(async () => {
     // years are grey and placed so the line runs on through them:
     //  - not in the final (filled grey): 0 before the country's first final and after its last one,
     //    in between on the straight line from the final before to the final after;
-    //  - 2020, no contest (hollow grey): halfway along the 2019-2021 line, which fades toward it.
+    //  - 2020, no contest (hollow grey): halfway along the 2019-2021 line.
     // The lines are thin and only there to help the eye follow each series.
     const KEYS = ['jury', 'tele'];
     const finals = data.filter(d => d.jury != null);
@@ -263,22 +263,35 @@ startPage(async () => {
     const shift = { jury: -DOT, tele: DOT };
     const dotX = (p, key) => x(p.year) + (overlap(p) ? shift[key] : 0);
 
-    // thin connecting lines, drawn first so they sit behind the dots
-    const LINE = { width: 1.25, opacity: 0.55 };
+    // Thin connecting lines, drawn first so they sit behind the dots. One segment per pair of
+    // neighbouring years. Between two finals it is solid; toward a grey year (not in the final, or
+    // 2020) it fades fast to a faint floor, so a grey stretch reads as "no data here" but the line
+    // never disappears. Same fade as the other pages' 2020 bridge (no-contest.js).
+    const LINE = { width: 1.25, opacity: 0.55, floor: 0.25 };
+    const FADE_OUT = [[0, 1], [0.24, 0.6], [0.5, 0.32], [0.72, LINE.floor], [1, LINE.floor]];
+    const defs = svg.append('defs');
     const lines = svg.append('g').attr('class', 'connect').attr('pointer-events', 'none');
     for (const key of KEYS) {
-      const line = d3.line(p => dotX(p, key), p => y(p[key]));
-      for (const part of [points.filter(p => p.year < NO_CONTEST), points.filter(p => p.year > NO_CONTEST)]) {
-        lines.append('path').attr('d', line(part))
-          .attr('fill', 'none').attr('stroke', `var(--${key})`).attr('stroke-width', LINE.width)
-          .attr('stroke-opacity', LINE.opacity).attr('stroke-linejoin', 'round');
-      }
-      // 2019-2021: one straight line that fades toward 2020 and back (shared with the other pages)
-      drawNoContestBridge({
-        svg, parent: lines, x: year => dotX(byYear.get(year), key), y, colour: `var(--${key})`, width: LINE.width,
-        before: byYear.get(NO_CONTEST - 1)[key], after: byYear.get(NO_CONTEST + 1)[key],
-      })?.remove();   // the 2020 dot is drawn below with the others
-      d3.select(lines.selectAll('.no-contest-line').nodes().at(-1)).attr('stroke-opacity', LINE.opacity);
+      d3.pairs(points).forEach(([a, b], i) => {
+        const x0 = dotX(a, key), x1 = dotX(b, key);
+        const solidA = a.kind === 'final', solidB = b.kind === 'final';
+        let stroke = `var(--${key})`;
+        if (!(solidA && solidB)) {
+          // along x in the chart's own coordinates: a flat segment has a zero-height box
+          const id = `yearly-fade-${key}-${i}`;
+          const stops = solidA ? FADE_OUT
+            : solidB ? FADE_OUT.map(([o, v]) => [1 - o, v]).reverse()
+            : [[0, LINE.floor], [1, LINE.floor]];
+          defs.append('linearGradient').attr('id', id).attr('gradientUnits', 'userSpaceOnUse')
+            .attr('x1', x0).attr('x2', x1).attr('y1', 0).attr('y2', 0)
+            .selectAll('stop').data(stops).join('stop')
+            .attr('offset', d => d[0]).style('stop-color', `var(--${key})`).style('stop-opacity', d => d[1]);
+          stroke = `url(#${id})`;
+        }
+        lines.append('line').attr('x1', x0).attr('y1', y(a[key])).attr('x2', x1).attr('y2', y(b[key]))
+          .attr('stroke', stroke).attr('stroke-width', LINE.width).attr('stroke-opacity', LINE.opacity)
+          .attr('stroke-linecap', 'round');
+      });
     }
 
     for (const key of KEYS) {

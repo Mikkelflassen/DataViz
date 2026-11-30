@@ -25,3 +25,7 @@
 .axis-title { font-size: 13px; font-weight: 600; fill: var(--fg-2); }
 .end-label { font-size: 12px; font-weight: 600; fill: var(--fg); }
 .note { font-size: 11px; fill: var(--muted); }
+
+/* year chart: grey dots for years with no points (not in the final, 2020) */
+.c-grey { --c: var(--muted); }
+.swatch.ring.c-grey { border: 1.5px solid var(--muted); }
