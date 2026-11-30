@@ -237,9 +237,10 @@ startPage(async () => {
       .attr('x', x).attr('y', H - 10).attr('text-anchor', 'middle').text(d => d);
     // Every year gets a jury and a televote dot. Finals the country was in are coloured; the other
     // years are grey and placed so the line runs on through them:
-    //  - not in the final (filled grey): 0 before the country's first final and after its last one,
-    //    in between on the straight line from the final before to the final after;
-    //  - 2020, no contest (hollow grey): halfway along the 2019-2021 line.
+    //  - not in the final (filled grey) and 2020, no contest (hollow grey): 0 before the country's
+    //    first final and after its last one, in between on the straight line from the final before
+    //    to the final after. So 2020 sits at 0 when 2019 or 2021 was not a final.
+    // A grey year where jury and televote land on the same spot (e.g. both at 0) is one dot.
     // The lines are thin and only there to help the eye follow each series.
     const KEYS = ['jury', 'tele'];
     const finals = data.filter(d => d.jury != null);
@@ -247,19 +248,18 @@ startPage(async () => {
       year: d.year, jury: d.jury, tele: d.tele,
       kind: d.jury != null ? 'final' : d.year === NO_CONTEST ? 'none' : 'out',
     }));
-    for (const p of points.filter(p => p.kind === 'out')) {
+    for (const p of points.filter(p => p.kind !== 'final')) {
       const before = finals.filter(f => f.year < p.year).at(-1), after = finals.find(f => f.year > p.year);
       for (const key of KEYS) {
         p[key] = before && after ? before[key] + (after[key] - before[key]) * (p.year - before.year) / (after.year - before.year) : 0;
       }
     }
-    const byYear = new Map(points.map(p => [p.year, p]));
-    const noContest = byYear.get(NO_CONTEST);
-    for (const key of KEYS) noContest[key] = (byYear.get(NO_CONTEST - 1)[key] + byYear.get(NO_CONTEST + 1)[key]) / 2;
 
-    // When the two dots (nearly) coincide, set them side by side so both stay visible.
+    // When two coloured dots (nearly) coincide, set them side by side so both stay visible.
+    // Grey dots carry no points, so they stay in the middle and may share one dot.
     const DOT = 5;
-    const overlap = p => Math.abs(y(p.jury) - y(p.tele)) < DOT * 2;
+    const overlap = p => p.kind === 'final' && Math.abs(y(p.jury) - y(p.tele)) < DOT * 2;
+    const oneGreyDot = p => p.kind !== 'final' && Math.abs(y(p.jury) - y(p.tele)) < 0.5;
     const shift = { jury: -DOT, tele: DOT };
     const dotX = (p, key) => x(p.year) + (overlap(p) ? shift[key] : 0);
 
@@ -295,7 +295,7 @@ startPage(async () => {
     }
 
     for (const key of KEYS) {
-      svg.append('g').selectAll('circle').data(points).join('circle')
+      svg.append('g').selectAll('circle').data(key === 'tele' ? points.filter(p => !oneGreyDot(p)) : points).join('circle')
         .attr('class', p => `dot-${p.kind}`)
         .attr('cx', p => dotX(p, key)).attr('cy', p => y(p[key]))
         .attr('r', p => (p.kind === 'none' ? DOT - 0.75 : DOT))
@@ -315,8 +315,8 @@ startPage(async () => {
 
     // name the two dots at the last final; nudge the names apart if they would overlap
     // Only beside the last column: further left they would run into the next years.
-    const last = data.at(-1);
-    if (last.jury != null) {
+    const last = points.at(-1);
+    if (last.kind === 'final') {
       const labelX = x(last.year) + 10 + (overlap(last) ? DOT : 0);
       let yJury = y(last.jury), yTele = y(last.tele);
       if (Math.abs(yJury - yTele) < 14) {
