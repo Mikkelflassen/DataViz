@@ -1,4 +1,4 @@
-// Extra points to countries in the same bloc, by who voted (the bias page).
+// Extra points to countries in the same bloc, by who voted or by time period (the bias page).
 //
 // The blocs come from the blocs page (analysis/blocs.js), so they change with its sliders. That
 // is why this is worked out in the browser and not ahead of time in scripts/build_data.py.
@@ -11,7 +11,13 @@
 // country voted that way (source: "Voting at the Eurovision Song Contest", Wikipedia): juries
 // 1957-1996, televote 2004-2008, and the jury and televote sets of 2016-2023.
 //
-// A bar per bloc and kind of vote: the votes a member gave to another member of the same bloc.
+// The bars can also be split by time period instead of kind of vote (PERIODS): then every vote in
+// the period counts, whoever cast it, with the total points a country gave (jury and televote
+// together from 2016). The periods follow the preset buttons on the blocs page and the big changes
+// in the voting system: the early jury systems up to 1974, the 12-point system 1975-2003, semi-finals
+// and many new countries 2004-2015, and the split jury/televote vote from 2016.
+//
+// A bar per bloc and kind of vote (or period): the votes a member gave to another member of the same bloc.
 // "other" collects every other vote: between two blocs, or from or to a country in no bloc.
 //
 // Some blocs barely met in some periods (many countries only joined in the 1990s), so a plain
@@ -37,6 +43,12 @@ export const KINDS = [
   { key: 'tele-old', label: 'Televote 2004–2008', from: 2004, to: 2008, split: false, field: 'points' },
   { key: 'tele-new', label: 'Televote 2016–2023', from: 2016, to: 2023, split: true, field: 'tele' },
 ];
+export const PERIODS = [
+  { key: 'p1957', label: '1957–1974', from: 1957, to: 1974, split: false, field: 'points' },
+  { key: 'p1975', label: '1975–2003', from: 1975, to: 2003, split: false, field: 'points' },
+  { key: 'p2004', label: '2004–2015', from: 2004, to: 2015, split: false, field: 'points' },
+  { key: 'p2016', label: '2016–2023', from: 2016, to: 2023, split: false, field: 'points' },
+];
 const BOOTSTRAP = 2000;
 
 /**
@@ -46,14 +58,14 @@ const BOOTSTRAP = 2000;
  * @param split  loadJuryTelevote(): 2016-2023 with jury and televote apart
  * @returns {Map<string, Map<number, {giver: string, receiver: string, extra: number}[]>>}
  */
-export function extraPointsByKind(votes, split) {
+export function extraPointsByKind(votes, split, kinds = KINDS) {
   const spread = d3.rollup(votes, rows => d3.deviation(rows, r => r.points), v => v.year);
   const [refFrom, refTo] = REFERENCE_YEARS;
   const reference = d3.mean([...spread].filter(([year]) => year >= refFrom && year <= refTo), ([, sd]) => sd);
   const splitVotes = split.filter(v => v.giver !== 'wld' && v.jury != null);
 
   const out = new Map();
-  for (const kind of KINDS) {
+  for (const kind of kinds) {
     const source = (kind.split ? splitVotes : votes).filter(v => v.year >= kind.from && v.year <= kind.to);
     const years = new Map();
     for (const [year, rows] of d3.group(source, v => v.year)) {
@@ -75,12 +87,12 @@ export function extraPointsByKind(votes, split) {
  *          bloc name (or 'other') -> kind key -> bar; a bloc whose members never voted for each
  *          other in a period has no bar for that kind.
  */
-export function blocBars(extra, blocs) {
+export function blocBars(extra, blocs, kinds = KINDS) {
   const blocOf = new Map(blocs.flatMap(b => b.members.map(id => [id, b.name])));
   const bars = new Map([...blocs.map(b => [b.name, new Map()]), ['other', new Map()]]);
   const random = d3.randomLcg(1);   // fixed seed: the same blocs always give the same intervals
 
-  for (const kind of KINDS) {
+  for (const kind of kinds) {
     const per = new Map();   // bloc -> year -> extra points of each vote
     for (const [year, rows] of extra.get(kind.key)) {
       for (const r of rows) {

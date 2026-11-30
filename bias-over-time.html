@@ -30,19 +30,33 @@
         <button type="button" data-value="regions" aria-pressed="false">Regions</button>
       </div>
     </div>
+    <div class="ctl">
+      <span class="lbl">Split by</span>
+      <div class="seg" id="split-view" role="group" aria-label="Split the bars by">
+        <button type="button" data-value="kind" aria-pressed="true">Who voted</button>
+        <button type="button" data-value="period" aria-pressed="false">Time period</button>
+      </div>
+    </div>
   </div>
 
   <section class="stage" aria-labelledby="blocs-title">
     <div class="stage-head">
       <div class="ttl">
-        <h2 id="blocs-title">Extra points to countries in the same <span id="group-word">bloc</span>, by who voted</h2>
+        <h2 id="blocs-title">Extra points to countries in the same <span id="group-word">bloc</span>, <span id="split-word">by who voted</span></h2>
         <button type="button" class="help" aria-label="About this chart" aria-controls="h-blocs" aria-expanded="false">?</button>
       </div>
-      <div class="keys keys-kinds">
+      <div class="keys keys-kinds" id="keys-kinds">
         <span class="key"><i class="swatch c-oi-sky"></i>Juries 1957–1996</span>
         <span class="key"><i class="swatch c-oi-blue"></i>Jury 2016–2023</span>
         <span class="key"><i class="swatch c-oi-orange"></i>Televote 2004–2008</span>
         <span class="key"><i class="swatch c-oi-vermillion"></i>Televote 2016–2023</span>
+        <span class="key"><i class="swatch c-ci"></i>95% interval</span>
+      </div>
+      <div class="keys keys-periods" id="keys-periods" hidden>
+        <span class="key"><i class="swatch c-p1957"></i>1957–1974</span>
+        <span class="key"><i class="swatch c-p1975"></i>1975–2003</span>
+        <span class="key"><i class="swatch c-p2004"></i>2004–2015</span>
+        <span class="key"><i class="swatch c-p2016"></i>2016–2023</span>
         <span class="key"><i class="swatch c-ci"></i>95% interval</span>
       </div>
     </div>
@@ -57,7 +71,8 @@
 <div class="help-pop" id="h-blocs" role="tooltip" hidden>
   <p><b>Extra points</b>: how many more points a country gave a song than the other countries gave the same song. Norway gives Sweden 10, the others give Sweden 4 on average: +6.</p>
   <p><b>Voting blocs</b>: the blocs on the Voting blocs page; change its years or minimum strength there. <b>Regions</b>: fixed geographic regions.</p>
-  <p>Only years in which every country voted the same way. Groups with few votes lean on the average of all groups; the line through a bar shows how certain it is. Hover a group's name for its countries.</p>
+  <p><b>Who voted</b>: only years in which every country voted the same way. <b>Time period</b>: every vote in the period, jury or televote alike.</p>
+  <p>Groups with few votes lean on the average of all groups; the line through a bar shows how certain it is. Hover a group's name for its countries.</p>
 </div>
 </body>
 </html>

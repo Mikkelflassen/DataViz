@@ -14,7 +14,7 @@
 // its countries; the bars have no hover box.
 /* global d3 */
 
-import { KINDS } from '../analysis/bloc-bias.js';
+import { KINDS } from '../analysis/bloc-bias.js';   // the default split; PERIODS is the other
 
 const OTHER = 'other';
 const OTHER_TEXT = {
@@ -28,13 +28,14 @@ const signed = v => (Math.abs(v) < 0.05 ? '0.0' : d3.format('+.1f')(v));
  * @param blocs   the groups: {name, members, colour?}, e.g. analysis/blocs.js describeBlocs().blocs
  * @param nameOf  country id -> name
  * @param mode    'blocs' or 'regions'
+ * @param kinds   what the bars in a group are: KINDS (who voted) or PERIODS (time periods)
  */
-export function renderBlocBias(svgNode, tooltip, { bars, blocs, nameOf, mode = 'blocs' }) {
+export function renderBlocBias(svgNode, tooltip, { bars, blocs, nameOf, mode = 'blocs', kinds = KINDS }) {
   const byName = new Map(blocs.map(b => [b.name, b]));
   const other = OTHER_TEXT[mode];
   const NAME = s => (s === OTHER ? other.name : byName.get(s).name);
   const groups = [...blocs.map(b => b.name), OTHER]
-    .map(s => ({ s, bloc: byName.get(s), bars: KINDS.map(k => ({ s, k, ...bars.get(s).get(k.key) })) }));
+    .map(s => ({ s, bloc: byName.get(s), bars: kinds.map(k => ({ s, k, ...bars.get(s).get(k.key) })) }));
   // regions: by their largest estimate, as in the original view ("between regions" stays last)
   if (mode === 'regions') groups.sort((a, b) => (a.s === OTHER) - (b.s === OTHER) || d3.max(b.bars, d => d.est) - d3.max(a.bars, d => d.est));
 
@@ -42,7 +43,7 @@ export function renderBlocBias(svgNode, tooltip, { bars, blocs, nameOf, mode = '
   const svg = d3.select(svgNode).attr('viewBox', `0 0 ${W} ${H}`);
   svg.selectAll('*').remove();
   const x0 = d3.scaleBand(groups.map(g => g.s), [M.left, W - M.right]).paddingInner(0.22).paddingOuter(0.05);
-  const x1 = d3.scaleBand(KINDS.map(k => k.key), [0, x0.bandwidth()]).paddingInner(0.14);
+  const x1 = d3.scaleBand(kinds.map(k => k.key), [0, x0.bandwidth()]).paddingInner(0.14);
   const known = b => b.est != null;
   const all = groups.flatMap(g => g.bars.filter(known).flatMap(b => [b.lo, b.hi]));
   const y = d3.scaleLinear(d3.extent([...all, 0]), [H - M.bottom, M.top]).nice();

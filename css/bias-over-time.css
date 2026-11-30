@@ -22,3 +22,13 @@ svg.wide { min-width: 720px; }
 .keys-kinds .swatch.c-oi-vermillion { --c: var(--oi-vermillion); border: 0; }
 .bval.none { fill: var(--muted); font-weight: 500; }
 .bloc-settings { margin: 4px 0 10px; font-size: 13px; color: var(--fg-2); }
+/* time periods: viridis, a sequential colour-blind-safe ramp (time is ordered), light to dark = early to late */
+#blocs-chart, .keys-periods { --p1957: #7AD151; --p1975: #22A884; --p2004: #2A788E; --p2016: #414487; }
+.vbar.p1957 .fill { fill: var(--p1957); }
+.vbar.p1975 .fill { fill: var(--p1975); }
+.vbar.p2004 .fill { fill: var(--p2004); }
+.vbar.p2016 .fill { fill: var(--p2016); }
+.keys-periods .swatch.c-p1957 { --c: var(--p1957); border: 0; }
+.keys-periods .swatch.c-p1975 { --c: var(--p1975); border: 0; }
+.keys-periods .swatch.c-p2004 { --c: var(--p2004); border: 0; }
+.keys-periods .swatch.c-p2016 { --c: var(--p2016); border: 0; }
