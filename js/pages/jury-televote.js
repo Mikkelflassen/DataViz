@@ -6,7 +6,7 @@ import { loadCountries, loadJuryTelevote, signed, yearsLabel } from '../shared/d
 import { createYearRange } from '../shared/year-range.js';
 import { createTooltip } from '../shared/tooltip.js';
 import { createLabelPlacer } from '../shared/label-placement.js';
-import { NO_CONTEST, axisYears } from '../shared/no-contest.js';
+import { NO_CONTEST, axisYears, drawNoContestBridge } from '../shared/no-contest.js';
 
 const $ = id => document.getElementById(id);
 const CONTESTS = [2016, 2017, 2018, 2019, 2021, 2022, 2023];   // no contest in 2020
@@ -235,41 +235,70 @@ startPage(async () => {
     svg.append('g').selectAll('text').data(AXIS_YEARS).join('text').attr('class', 'tick-label')
       .classed('no-contest', d => d === NO_CONTEST)
       .attr('x', x).attr('y', H - 10).attr('text-anchor', 'middle').text(d => d);
-    // One jury dot and one televote dot per year. A thin line joins each series' dots across the
-    // years, only to help the eye follow them.
-    // Years without a value (2020, or not in the final) are an empty column with a short note.
-    const missing = d => d.jury == null;
-    const note = svg.append('g').selectAll('text').data(data.filter(missing)).join('text')
-      .attr('text-anchor', 'middle').attr('font-size', 10.5).attr('fill', 'var(--muted)');
-    note.append('tspan').attr('x', d => x(d.year)).attr('y', y(0) - 20).text(d => (d.year === NO_CONTEST ? 'no' : 'not in'));
-    note.append('tspan').attr('x', d => x(d.year)).attr('y', y(0) - 8).text(d => (d.year === NO_CONTEST ? 'contest' : 'final'));
+    // Every year gets a jury and a televote dot. Finals the country was in are coloured; the other
+    // years are grey and placed so the line runs on through them:
+    //  - not in the final (filled grey): 0 before the country's first final and after its last one,
+    //    in between on the straight line from the final before to the final after;
+    //  - 2020, no contest (hollow grey): halfway along the 2019-2021 line, which fades toward it.
+    // The lines are thin and only there to help the eye follow each series.
+    const KEYS = ['jury', 'tele'];
+    const finals = data.filter(d => d.jury != null);
+    const points = data.map(d => ({
+      year: d.year, jury: d.jury, tele: d.tele,
+      kind: d.jury != null ? 'final' : d.year === NO_CONTEST ? 'none' : 'out',
+    }));
+    for (const p of points.filter(p => p.kind === 'out')) {
+      const before = finals.filter(f => f.year < p.year).at(-1), after = finals.find(f => f.year > p.year);
+      for (const key of KEYS) {
+        p[key] = before && after ? before[key] + (after[key] - before[key]) * (p.year - before.year) / (after.year - before.year) : 0;
+      }
+    }
+    const byYear = new Map(points.map(p => [p.year, p]));
+    const noContest = byYear.get(NO_CONTEST);
+    for (const key of KEYS) noContest[key] = (byYear.get(NO_CONTEST - 1)[key] + byYear.get(NO_CONTEST + 1)[key]) / 2;
 
-    const present = data.filter(d => !missing(d));
     // When the two dots (nearly) coincide, set them side by side so both stay visible.
     const DOT = 5;
-    const overlap = d => Math.abs(y(d.jury) - y(d.tele)) < DOT * 2;
+    const overlap = p => Math.abs(y(p.jury) - y(p.tele)) < DOT * 2;
     const shift = { jury: -DOT, tele: DOT };
-    const dotX = (d, key) => x(d.year) + (overlap(d) ? shift[key] : 0);
+    const dotX = (p, key) => x(p.year) + (overlap(p) ? shift[key] : 0);
 
     // thin connecting lines, drawn first so they sit behind the dots
-    svg.append('g').attr('class', 'connect').attr('pointer-events', 'none')
-      .selectAll('path').data(['jury', 'tele']).join('path')
-      .attr('d', key => d3.line(d => dotX(d, key), d => y(d[key]))(present))
-      .attr('fill', 'none').attr('stroke', key => `var(--${key})`).attr('stroke-width', 1.25)
-      .attr('stroke-opacity', 0.55).attr('stroke-linejoin', 'round');
-
-    for (const key of ['jury', 'tele']) {
-      svg.append('g').selectAll('circle').data(present).join('circle')
-        .attr('cx', d => dotX(d, key)).attr('cy', d => y(d[key])).attr('r', DOT)
-        .attr('fill', `var(--${key})`).attr('stroke', 'var(--surface)').attr('stroke-width', 2);
+    const LINE = { width: 1.25, opacity: 0.55 };
+    const lines = svg.append('g').attr('class', 'connect').attr('pointer-events', 'none');
+    for (const key of KEYS) {
+      const line = d3.line(p => dotX(p, key), p => y(p[key]));
+      for (const part of [points.filter(p => p.year < NO_CONTEST), points.filter(p => p.year > NO_CONTEST)]) {
+        lines.append('path').attr('d', line(part))
+          .attr('fill', 'none').attr('stroke', `var(--${key})`).attr('stroke-width', LINE.width)
+          .attr('stroke-opacity', LINE.opacity).attr('stroke-linejoin', 'round');
+      }
+      // 2019-2021: one straight line that fades toward 2020 and back (shared with the other pages)
+      drawNoContestBridge({
+        svg, parent: lines, x: year => dotX(byYear.get(year), key), y, colour: `var(--${key})`, width: LINE.width,
+        before: byYear.get(NO_CONTEST - 1)[key], after: byYear.get(NO_CONTEST + 1)[key],
+      })?.remove();   // the 2020 dot is drawn below with the others
+      d3.select(lines.selectAll('.no-contest-line').nodes().at(-1)).attr('stroke-opacity', LINE.opacity);
     }
 
-    // hover anywhere in a year's column; years without data have no hover
-    const yearTip = d => `<b>${nameOf(state.focus)} ${d.year}</b><br><span class="m">Jury ${two(d.jury)} · Televote ${two(d.tele)}</span>`;
-    svg.append('g').selectAll('rect').data(present).join('rect')
-      .attr('x', d => x(d.year) - x.step() / 2).attr('width', x.step()).attr('y', M.top - 6).attr('height', H - M.bottom - M.top + 6)
+    for (const key of KEYS) {
+      svg.append('g').selectAll('circle').data(points).join('circle')
+        .attr('class', p => `dot-${p.kind}`)
+        .attr('cx', p => dotX(p, key)).attr('cy', p => y(p[key]))
+        .attr('r', p => (p.kind === 'none' ? DOT - 0.75 : DOT))
+        .attr('fill', p => (p.kind === 'final' ? `var(--${key})` : p.kind === 'out' ? 'var(--muted)' : 'var(--surface)'))
+        .attr('stroke', p => (p.kind === 'none' ? 'var(--muted)' : 'var(--surface)'))
+        .attr('stroke-width', p => (p.kind === 'none' ? 1.5 : 2));
+    }
+
+    // hover anywhere in a year's column
+    const yearInfo = p => (p.kind === 'final' ? `Jury ${two(p.jury)} · Televote ${two(p.tele)}`
+      : p.kind === 'none' ? 'No contest' : 'Not in the final');
+    const yearTip = p => `<b>${nameOf(state.focus)} ${p.year}</b><br><span class="m">${yearInfo(p)}</span>`;
+    svg.append('g').selectAll('rect').data(points).join('rect')
+      .attr('x', p => x(p.year) - x.step() / 2).attr('width', x.step()).attr('y', M.top - 6).attr('height', H - M.bottom - M.top + 6)
       .attr('fill', 'transparent')
-      .on('mousemove', (e, d) => tooltip.show(e, yearTip(d))).on('mouseleave', () => tooltip.hide());
+      .on('mousemove', (e, p) => tooltip.show(e, yearTip(p))).on('mouseleave', () => tooltip.hide());
 
     // name the two dots at the last final; nudge the names apart if they would overlap
     // Only beside the last column: further left they would run into the next years.
