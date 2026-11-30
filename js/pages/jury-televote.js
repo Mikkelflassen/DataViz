@@ -235,8 +235,8 @@ startPage(async () => {
     svg.append('g').selectAll('text').data(AXIS_YEARS).join('text').attr('class', 'tick-label')
       .classed('no-contest', d => d === NO_CONTEST)
       .attr('x', x).attr('y', H - 10).attr('text-anchor', 'middle').text(d => d);
-    // Each final is a separate event, so the years are not joined by a line. A dumbbell per year
-    // shows that year's jury and televote points, and the bar between them is the gap.
+    // A dumbbell per year shows that year's jury and televote points, and the bar between them is
+    // the gap. A thin line joins each series' dots across the years, only to help the eye follow them.
     // Years without a value (2020, or not in the final) are an empty column with a short note.
     const missing = d => d.jury == null;
     const note = svg.append('g').selectAll('text').data(data.filter(missing)).join('text')
@@ -245,16 +245,25 @@ startPage(async () => {
     note.append('tspan').attr('x', d => x(d.year)).attr('y', y(0) - 8).text(d => (d.year === NO_CONTEST ? 'contest' : 'final'));
 
     const present = data.filter(d => !missing(d));
-    svg.append('g').selectAll('line').data(present).join('line').attr('class', 'gap-bar')
-      .attr('x1', d => x(d.year)).attr('x2', d => x(d.year)).attr('y1', d => y(d.jury)).attr('y2', d => y(d.tele))
-      .attr('stroke', 'var(--line-strong)').attr('stroke-width', 3).attr('stroke-linecap', 'round');
     // When the two dots (nearly) coincide, set them side by side so both stay visible.
     const DOT = 5;
     const overlap = d => Math.abs(y(d.jury) - y(d.tele)) < DOT * 2;
     const shift = { jury: -DOT, tele: DOT };
+    const dotX = (d, key) => x(d.year) + (overlap(d) ? shift[key] : 0);
+
+    // thin connecting lines, drawn first so they sit behind the bars and dots
+    svg.append('g').attr('class', 'connect').attr('pointer-events', 'none')
+      .selectAll('path').data(['jury', 'tele']).join('path')
+      .attr('d', key => d3.line(d => dotX(d, key), d => y(d[key]))(present))
+      .attr('fill', 'none').attr('stroke', key => `var(--${key})`).attr('stroke-width', 1.25)
+      .attr('stroke-opacity', 0.55).attr('stroke-linejoin', 'round');
+
+    svg.append('g').selectAll('line').data(present).join('line').attr('class', 'gap-bar')
+      .attr('x1', d => x(d.year)).attr('x2', d => x(d.year)).attr('y1', d => y(d.jury)).attr('y2', d => y(d.tele))
+      .attr('stroke', 'var(--line-strong)').attr('stroke-width', 3).attr('stroke-linecap', 'round');
     for (const key of ['jury', 'tele']) {
       svg.append('g').selectAll('circle').data(present).join('circle')
-        .attr('cx', d => x(d.year) + (overlap(d) ? shift[key] : 0)).attr('cy', d => y(d[key])).attr('r', DOT)
+        .attr('cx', d => dotX(d, key)).attr('cy', d => y(d[key])).attr('r', DOT)
         .attr('fill', `var(--${key})`).attr('stroke', 'var(--surface)').attr('stroke-width', 2);
     }
 
