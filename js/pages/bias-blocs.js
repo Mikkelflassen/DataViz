@@ -38,7 +38,7 @@ export function renderBlocBias(svgNode, tooltip, { bars, blocs, nameOf, mode = '
   // regions: by their largest estimate, as in the original view ("between regions" stays last)
   if (mode === 'regions') groups.sort((a, b) => (a.s === OTHER) - (b.s === OTHER) || d3.max(b.bars, d => d.est) - d3.max(a.bars, d => d.est));
 
-  const W = 900, H = 400, M = { left: 44, right: 12, top: 24, bottom: 46 };
+  const W = 900, H = 400, M = { left: 44, right: 12, top: 24, bottom: 58 };   // room for two-line names
   const svg = d3.select(svgNode).attr('viewBox', `0 0 ${W} ${H}`);
   svg.selectAll('*').remove();
   const x0 = d3.scaleBand(groups.map(g => g.s), [M.left, W - M.right]).paddingInner(0.22).paddingOuter(0.05);
@@ -67,7 +67,12 @@ export function renderBlocBias(svgNode, tooltip, { bars, blocs, nameOf, mode = '
   group.append('text').attr('class', g => `glabel${g.bloc ? '' : ' other'}`).attr('x', x0.bandwidth() / 2).attr('y', labelY)
     .attr('text-anchor', 'middle').attr('tabindex', 0).attr('role', 'button')
     .attr('aria-label', g => `${NAME(g.s)}: ${g.bloc ? members(g) : other.tip}`)
-    .text(g => NAME(g.s))
+    .each(function (g) {
+      // a bloc of two countries is named after them, one name per line so they fit the column
+      const lines = g.bloc?.pair ? g.bloc.members.map(nameOf) : [NAME(g.s)];
+      d3.select(this).selectAll('tspan').data(lines).join('tspan')
+        .attr('x', x0.bandwidth() / 2).attr('dy', (d, i) => (i ? '1.15em' : 0)).text(d => d);
+    })
     .on('mousemove', (e, g) => tooltip.show(e, tipFor(g)))
     .on('mouseleave', () => tooltip.hide())
     .on('focus', function (e, g) { const r = this.getBoundingClientRect(); tooltip.show({ clientX: r.left + r.width / 2, clientY: r.bottom }, tipFor(g)); })
