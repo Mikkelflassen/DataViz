@@ -1,9 +1,12 @@
-// Extra points to countries in the same bloc, by who voted (bias page).
+// Extra points to countries in the same group, by who voted (bias page).
 //
-// The blocs are the ones on the blocs page, with its current year range and strength; the numbers
-// are worked out in analysis/bloc-bias.js. This file only draws them: a grouped bar chart
-// (lecture 3) with one group per bloc, in the blocs page's order and with its colour as a strip
-// above the name, and "Outside blocs" last.
+// Two kinds of group, switched with the toggle on the page:
+//  - 'blocs': the blocs on the blocs page, with its current year range and strength, in letter
+//    order and with the bloc's colour as a strip above the name; "Outside blocs" last.
+//  - 'regions': the fixed regions from countries.json (the original view), sorted by their largest
+//    bar; "Between regions" last.
+// The numbers are worked out in analysis/bloc-bias.js. This file only draws them: a grouped bar
+// chart (lecture 3).
 //
 // Colours of the bars: the Okabe-Ito colour-blind-safe palette, used as given (no tints), the same
 // in light and dark mode: blues for juries, orange and vermillion for televote. Every bar also
@@ -14,18 +17,26 @@
 import { KINDS } from '../analysis/bloc-bias.js';
 
 const OTHER = 'other';
-const NAME = (s, blocs) => (s === OTHER ? 'Outside blocs' : blocs.get(s).name);
+const OTHER_TEXT = {
+  blocs: { name: 'Outside blocs', tip: 'Votes between two blocs, or from or to a country in no bloc' },
+  regions: { name: 'Between regions', tip: 'Votes to a country in another region' },
+};
 const signed = v => (Math.abs(v) < 0.05 ? '0.0' : d3.format('+.1f')(v));
 
 /**
  * @param bars    analysis/bloc-bias.js blocBars()
- * @param blocs   analysis/blocs.js describeBlocs().blocs
+ * @param blocs   the groups: {name, members, colour?}, e.g. analysis/blocs.js describeBlocs().blocs
  * @param nameOf  country id -> name
+ * @param mode    'blocs' or 'regions'
  */
-export function renderBlocBias(svgNode, tooltip, { bars, blocs, nameOf }) {
+export function renderBlocBias(svgNode, tooltip, { bars, blocs, nameOf, mode = 'blocs' }) {
   const byName = new Map(blocs.map(b => [b.name, b]));
+  const other = OTHER_TEXT[mode];
+  const NAME = s => (s === OTHER ? other.name : byName.get(s).name);
   const groups = [...blocs.map(b => b.name), OTHER]
     .map(s => ({ s, bloc: byName.get(s), bars: KINDS.map(k => ({ s, k, ...bars.get(s).get(k.key) })) }));
+  // regions: by their largest estimate, as in the original view ("between regions" stays last)
+  if (mode === 'regions') groups.sort((a, b) => (a.s === OTHER) - (b.s === OTHER) || d3.max(b.bars, d => d.est) - d3.max(a.bars, d => d.est));
 
   const W = 900, H = 400, M = { left: 44, right: 12, top: 24, bottom: 46 };
   const svg = d3.select(svgNode).attr('viewBox', `0 0 ${W} ${H}`);
@@ -45,18 +56,18 @@ export function renderBlocBias(svgNode, tooltip, { bars, blocs, nameOf }) {
 
   // the bloc's colour, as on the blocs page, in a strip between the bars and the name
   const labelY = H - M.bottom + 26;
-  group.filter(g => g.bloc).append('rect').attr('class', 'bloc-strip')
+  group.filter(g => g.bloc?.colour).append('rect').attr('class', 'bloc-strip')
     .attr('x', x0.bandwidth() * 0.2).attr('width', x0.bandwidth() * 0.6).attr('y', H - M.bottom + 6).attr('height', 5).attr('rx', 2)
     .attr('fill', g => g.bloc.colour);
 
   // bloc names: the only hover target, also reachable with the keyboard
   const members = g => g.bloc.members.map(nameOf).sort().join(', ');
   const tipFor = g => (g.bloc ? `<b>${g.bloc.name}</b><br><span class="m">${members(g)}</span>`
-    : '<b>Outside blocs</b><br><span class="m">Votes between two blocs, or from or to a country in no bloc</span>');
+    : `<b>${other.name}</b><br><span class="m">${other.tip}</span>`);
   group.append('text').attr('class', g => `glabel${g.bloc ? '' : ' other'}`).attr('x', x0.bandwidth() / 2).attr('y', labelY)
     .attr('text-anchor', 'middle').attr('tabindex', 0).attr('role', 'button')
-    .attr('aria-label', g => `${NAME(g.s, byName)}: ${g.bloc ? members(g) : 'votes outside the blocs'}`)
-    .text(g => NAME(g.s, byName))
+    .attr('aria-label', g => `${NAME(g.s)}: ${g.bloc ? members(g) : other.tip}`)
+    .text(g => NAME(g.s))
     .on('mousemove', (e, g) => tooltip.show(e, tipFor(g)))
     .on('mouseleave', () => tooltip.hide())
     .on('focus', function (e, g) { const r = this.getBoundingClientRect(); tooltip.show({ clientX: r.left + r.width / 2, clientY: r.bottom }, tipFor(g)); })

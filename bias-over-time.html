@@ -22,10 +22,20 @@
     <button type="button" class="help" aria-label="Summary" aria-controls="h-page" aria-expanded="false">?</button>
   </header>
 
+  <div class="controls">
+    <div class="ctl">
+      <span class="lbl">Groups</span>
+      <div class="seg" id="group-view" role="group" aria-label="Groups">
+        <button type="button" data-value="blocs" aria-pressed="true">Voting blocs</button>
+        <button type="button" data-value="regions" aria-pressed="false">Regions</button>
+      </div>
+    </div>
+  </div>
+
   <section class="stage" aria-labelledby="blocs-title">
     <div class="stage-head">
       <div class="ttl">
-        <h2 id="blocs-title">Extra points to countries in the same bloc, by who voted</h2>
+        <h2 id="blocs-title">Extra points to countries in the same <span id="group-word">bloc</span>, by who voted</h2>
         <button type="button" class="help" aria-label="About this chart" aria-controls="h-blocs" aria-expanded="false">?</button>
       </div>
       <div class="keys keys-kinds">
@@ -46,7 +56,8 @@
 </div>
 <div class="help-pop" id="h-blocs" role="tooltip" hidden>
   <p><b>Extra points</b>: how many more points a country gave a song than the other countries gave the same song. Norway gives Sweden 10, the others give Sweden 4 on average: +6.</p>
-  <p>The blocs are the ones on the Voting blocs page; change its years or minimum strength there. Only years in which every country voted the same way. Blocs with few votes lean on the average of all blocs; the line through a bar shows how certain it is. Hover a bloc's name for its countries.</p>
+  <p><b>Voting blocs</b>: the blocs on the Voting blocs page; change its years or minimum strength there. <b>Regions</b>: fixed geographic regions.</p>
+  <p>Only years in which every country voted the same way. Groups with few votes lean on the average of all groups; the line through a bar shows how certain it is. Hover a group's name for its countries.</p>
 </div>
 </body>
 </html>
