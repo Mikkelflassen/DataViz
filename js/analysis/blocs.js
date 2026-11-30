@@ -67,7 +67,7 @@ export function analyseVotes(votes, from, to) {
   }
 
   const tree = clusterBySimilarity(ids, mutual);
-  return { ids, fav, mutual, tree, included: new Set(ids) };
+  return { ids, fav, mutual, tree, included: new Set(ids), votes, from, to };
 }
 
 // Paul Tol's Muted palette: https://sronpersonalpages.nl/~pault/
@@ -81,23 +81,32 @@ const SIMILAR_COLOURS = [[0, 3], [0, 4], [0, 6], [1, 7], [2, 5], [2, 8],
   [3, 4], [3, 7], [4, 8], [5, 8]];
 const similar = (a, b) => SIMILAR_COLOURS.some(([x, y]) => (a === x && b === y) || (a === y && b === x));
 
-// ---------- the same bloc keeps its letter and colour along the strength slider
+// ---------- the same bloc keeps its colour whatever the sliders say, and its letter along the strength slider
 //
-// For one year range the clustering is fixed; only the strength changes which blocs clear it. A
-// bloc is followed along the slider as a "lineage": going down from the top step, a bloc continues
-// the lineage of the bloc it shares members with one step higher (a bloc that splits further up
-// stays one lineage below the split, under the earlier of the two letters). Letters go by how long
-// a lineage lasts when the slider moves up: A is the bloc that survives to the highest strength,
-// ties going to the closer bloc (higher mean favoritism between members). So moving the slider up,
-// the blocs that disappear are always those with the letters furthest from A, and a bloc keeps its
-// letter and colour at every step where it exists. Only a new year range gives new letters.
+// 1. Along the strength slider a bloc is followed as a "lineage". Going down from the top step, a
+//    bloc continues the lineage it shares the most members with one step higher. So when a bloc
+//    splits as the slider moves up, the bigger part keeps its letter and colour and the smaller
+//    part shows up as its own bloc (ties: the more lasting lineage continues).
+// 2. Letters, per year range: by how long a lineage lasts as the slider moves up (A survives to the
+//    highest strength; ties: the closer bloc, i.e. higher mean favoritism between members). So
+//    moving the slider up, the blocs that disappear are always those with the letters furthest from
+//    A, and along the strength slider a bloc never changes letter. A fixed letter for every year
+//    range is not possible together with that rule: which bloc outlasts which depends on the years
+//    (Estonia-Finland outlasts Slovenia-Croatia-Bosnia in some ranges, the reverse in others).
+// 3. Colours follow the bloc across year ranges as well. They are fixed once on the full range
+//    (1957-2023), keeping apart blocs that are shown together there or in the preset ranges. In any
+//    year range, a lineage takes the colour of the full-range lineage it shares the most countries
+//    with (overlap of their members at the strongest step, or else of all their members, at least half). Only if two blocs shown together would get
+//    the same colour, or a bloc has no full-range match, is another colour picked.
 
 const STEPS = d3.range(STRENGTH.min, STRENGTH.max + STRENGTH.step / 2, STRENGTH.step);
+const PRESETS = [[1975, 2003], [2004, 2015], [2016, 2023]];   // the preset buttons on the blocs page
+const MIN_OVERLAP = 1 / 2;   // Jaccard overlap of member lists to count as the same bloc in another year range
 
-function buildLineages(model, regionOf, borders) {
+function traceLineages(model) {
   const { tree, fav } = model;
   const inside = members => d3.mean(d3.cross(members, members).filter(([a, b]) => a !== b && fav(a, b)), ([a, b]) => fav(a, b).fav);
-  const before = (a, b) => b.top - a.top || b.insideTop - a.insideTop;   // earlier letter first
+  const lasting = (a, b) => b.top - a.top || b.insideTop - a.insideTop;
 
   const lineages = [];
   let above = [];   // [{lineage, members}] one step higher
@@ -108,7 +117,7 @@ function buildLineages(model, regionOf, borders) {
       const shared = members.filter(id => up.includes(id)).length;
       if (shared) pairs.push({ g, lineage, shared });
     }));
-    pairs.sort((x, y) => before(x.lineage, y.lineage) || y.shared - x.shared);
+    pairs.sort((x, y) => y.shared - x.shared || lasting(x.lineage, y.lineage));
     const usedGroup = new Set(), usedLineage = new Set(), here = [];
     for (const { g, lineage } of pairs) {
       if (usedGroup.has(g) || usedLineage.has(lineage)) continue;
@@ -125,28 +134,76 @@ function buildLineages(model, regionOf, borders) {
     });
     above = here;
   }
-  lineages.sort(before);
-  lineages.forEach((l, i) => {
-    l.letter = i < 26 ? String.fromCharCode(65 + i) : `Z${i - 25}`;
-    l.name = `Group ${l.letter}`;
-  });
-
-  // At each step the first MAX_BLOCS lineages present (by letter) are shown.
-  const shownAt = new Map(STEPS.map(t => [t, lineages.filter(l => l.steps.has(t)).slice(0, MAX_BLOCS)]));
-  assignLineageColours(lineages, shownAt, regionOf, borders);
-  return { lineages, shownAt };
+  for (const l of lineages) {
+    l.everyone = new Set([...l.steps.values()].flat());
+    l.core = new Set(l.steps.get(l.top));
+  }
+  return lineages.sort(lasting);
 }
 
-// One colour per lineage, fixed for the year range. Lineages shown together at some step never
-// share a colour; neighbours on the map avoid easily confused colours where possible; a bloc's
-// regions still pick its preferred colour first (Nordic teal, Balkan sand, ...).
-function assignLineageColours(lineages, shownAt, regionOf, borders) {
-  const together = new Map(lineages.map(l => [l, new Set()]));
-  for (const shown of shownAt.values()) for (const a of shown) for (const b of shown) if (a !== b) together.get(a).add(b);
+const letterOf = i => (i < 26 ? String.fromCharCode(65 + i) : `Z${i - 25}`);
+const jaccard = (a, b) => { let both = 0; for (const id of a) if (b.has(id)) both++; return both / (a.size + b.size - both); };
 
-  const membersOf = l => new Set([...l.steps.values()].flat());
+// At each step the first MAX_BLOCS lineages present (by letter) are shown.
+const shownPerStep = lineages => new Map(STEPS.map(t => [t, lineages.filter(l => l.steps.has(t)).slice(0, MAX_BLOCS)]));
+
+let reference = null;   // {votes, lineages} for the full year range, worked out once
+
+// For each lineage of a year range: the full-range lineage it shares the most countries with, if any.
+function matchToReference(lineages) {
+  // the core (members at the strongest step) counts first: that is the bloc people recognise
+  const overlap = (l, r) => Math.max(jaccard(l.core, r.core), jaccard(l.everyone, r.everyone) - 0.01);
+  const pairs = lineages.flatMap(l => reference.lineages.map(r => ({ l, r, overlap: overlap(l, r) })))
+    .filter(p => p.overlap >= MIN_OVERLAP)
+    .sort((x, y) => y.overlap - x.overlap || x.r.rank - y.r.rank);
+  const taken = new Set();
+  for (const { l, r } of pairs) {
+    if (l.match || taken.has(r)) continue;
+    l.match = r;
+    taken.add(r);
+  }
+}
+
+function buildLineages(model, regionOf, borders) {
+  const isFull = m => m.from === FIRST_YEAR && m.to === LAST_YEAR;
+  if (!reference || reference.votes !== model.votes) {
+    const full = isFull(model) ? model : analyseVotes(model.votes, FIRST_YEAR, LAST_YEAR);
+    const lineages = traceLineages(full);
+    lineages.forEach((l, i) => { l.rank = i; });
+    reference = { votes: model.votes, lineages };
+    // blocs shown together in the preset ranges should not share a colour either
+    const extra = [];
+    for (const [from, to] of PRESETS) {
+      const local = traceLineages(analyseVotes(model.votes, from, to));
+      matchToReference(local);
+      for (const shown of shownPerStep(local).values()) extra.push(shown.filter(l => l.match).map(l => l.match));
+    }
+    assignColours(lineages, [...shownPerStep(lineages).values(), ...extra], regionOf, borders);
+  }
+
+  const lineages = isFull(model) ? reference.lineages : traceLineages(model);   // traceLineages sorts by how long they last
+  if (!isFull(model)) {
+    matchToReference(lineages);
+    for (const l of lineages) l.colourIndex = l.match?.colourIndex;
+    assignColours(lineages, [...shownPerStep(lineages).values()], regionOf, borders);
+  }
+  lineages.forEach((l, i) => {
+    l.letter = letterOf(i);
+    l.name = `Group ${l.letter}`;
+  });
+  return { lineages, shownAt: shownPerStep(lineages) };
+}
+
+// One colour per lineage. A lineage that already has one (from the full range) keeps it unless a
+// bloc shown together with it already uses it. Otherwise: never the colour of a bloc shown
+// together with it, easily confused colours kept off neighbours on the map where possible, and a
+// bloc's regions pick its preferred colour first (Nordic teal, Balkan sand, ...).
+function assignColours(lineages, shownSets, regionOf, borders) {
+  const together = new Map(lineages.map(l => [l, new Set()]));
+  for (const shown of shownSets) for (const a of shown) for (const b of shown) if (a !== b) together.get(a)?.add(b);
+
   const lineagesOf = new Map();
-  for (const l of lineages) for (const id of membersOf(l)) {
+  for (const l of lineages) for (const id of l.everyone) {
     if (!lineagesOf.has(id)) lineagesOf.set(id, new Set());
     lineagesOf.get(id).add(l);
   }
@@ -157,17 +214,21 @@ function assignLineageColours(lineages, shownAt, regionOf, borders) {
     }
   }
 
+  const done = new Set();
   for (const l of lineages) {   // in letter order, so the most lasting blocs get their first choice
-    const regions = d3.rollups(l.steps.get(l.top), group => group.length, regionOf).sort((a, b) => b[1] - a[1]);
-    const choices = [...new Set([...regions.map(([r]) => REGION_COLOUR[r]).filter(i => i != null), ...PALETTE.keys()])];
-    const clash = i => [...together.get(l)].filter(o => o.colourIndex === i).length;
-    const confusable = i => [...together.get(l)].some(o => o.colourIndex != null && bordering.get(l).has(o) && similar(i, o.colourIndex));
-    const index = choices.find(i => !clash(i) && !confusable(i))
-      ?? choices.find(i => !clash(i))
-      ?? d3.least(choices, clash);   // more lineages shown together than colours: least shared colour
-    l.colourIndex = index;
-    l.colour = PALETTE[index];
-    l.ink = DARK_INK.has(index) ? '#15151b' : '#ffffff';
+    const others = [...together.get(l)].filter(o => done.has(o));
+    const clash = i => others.filter(o => o.colourIndex === i).length;
+    const confusable = i => others.some(o => bordering.get(l).has(o) && similar(i, o.colourIndex));
+    if (l.colourIndex == null || clash(l.colourIndex)) {
+      const regions = d3.rollups(l.steps.get(l.top), group => group.length, regionOf).sort((a, b) => b[1] - a[1]);
+      const choices = [...new Set([...regions.map(([r]) => REGION_COLOUR[r]).filter(i => i != null), ...PALETTE.keys()])];
+      l.colourIndex = choices.find(i => !clash(i) && !confusable(i))
+        ?? choices.find(i => !clash(i))
+        ?? d3.least(choices, clash);   // more blocs shown together than colours: least shared colour
+    }
+    l.colour = PALETTE[l.colourIndex];
+    l.ink = DARK_INK.has(l.colourIndex) ? '#15151b' : '#ffffff';
+    done.add(l);
   }
 }
 
