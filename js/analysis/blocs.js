@@ -81,72 +81,114 @@ const SIMILAR_COLOURS = [[0, 3], [0, 4], [0, 6], [1, 7], [2, 5], [2, 8],
   [3, 4], [3, 7], [4, 8], [5, 8]];
 const similar = (a, b) => SIMILAR_COLOURS.some(([x, y]) => (a === x && b === y) || (a === y && b === x));
 
-function assignBlocColours(blocs, borders) {
-  const ordered = d3.sort(blocs, bloc => -bloc.members.length);
-  const blocByCountry = new Map(ordered.flatMap((bloc, i) => bloc.members.map(id => [id, i])));
-  const neighbours = ordered.map(() => new Set());
-  for (const [a, b] of borders) {
-    const first = blocByCountry.get(a), second = blocByCountry.get(b);
-    if (first == null || second == null || first === second) continue;
-    neighbours[Math.max(first, second)].add(Math.min(first, second));
-  }
+// ---------- the same bloc keeps its letter and colour along the strength slider
+//
+// For one year range the clustering is fixed; only the strength changes which blocs clear it. A
+// bloc is followed along the slider as a "lineage": going down from the top step, a bloc continues
+// the lineage of the bloc it shares members with one step higher (a bloc that splits further up
+// stays one lineage below the split, under the earlier of the two letters). Letters go by how long
+// a lineage lasts when the slider moves up: A is the bloc that survives to the highest strength,
+// ties going to the closer bloc (higher mean favoritism between members). So moving the slider up,
+// the blocs that disappear are always those with the letters furthest from A, and a bloc keeps its
+// letter and colour at every step where it exists. Only a new year range gives new letters.
 
-  const choices = ordered.map(bloc => [...new Set([
-    ...bloc.regions.map(([region]) => REGION_COLOUR[region]).filter(index => index != null),
-    ...PALETTE.keys(),
-  ])]);
-  const assigned = [];
-  let best = [], fewestConflicts = Infinity;
+const STEPS = d3.range(STRENGTH.min, STRENGTH.max + STRENGTH.step / 2, STRENGTH.step);
 
-  // Try regional preferences first. Backtrack if they put similar colours across a border.
-  function search(i, conflicts, used) {
-    if (conflicts >= fewestConflicts) return;
-    if (i === ordered.length) {
-      best = [...assigned];
-      fewestConflicts = conflicts;
-      return;
+function buildLineages(model, regionOf, borders) {
+  const { tree, fav } = model;
+  const inside = members => d3.mean(d3.cross(members, members).filter(([a, b]) => a !== b && fav(a, b)), ([a, b]) => fav(a, b).fav);
+  const before = (a, b) => b.top - a.top || b.insideTop - a.insideTop;   // earlier letter first
+
+  const lineages = [];
+  let above = [];   // [{lineage, members}] one step higher
+  for (const t of [...STEPS].reverse()) {
+    const groups = tree.strongGroups(t);
+    const pairs = [];
+    groups.forEach((members, g) => above.forEach(({ lineage, members: up }) => {
+      const shared = members.filter(id => up.includes(id)).length;
+      if (shared) pairs.push({ g, lineage, shared });
+    }));
+    pairs.sort((x, y) => before(x.lineage, y.lineage) || y.shared - x.shared);
+    const usedGroup = new Set(), usedLineage = new Set(), here = [];
+    for (const { g, lineage } of pairs) {
+      if (usedGroup.has(g) || usedLineage.has(lineage)) continue;
+      usedGroup.add(g);
+      usedLineage.add(lineage);
+      lineage.steps.set(t, groups[g]);
+      here.push({ lineage, members: groups[g] });
     }
-    for (const index of choices[i]) {
-      const bit = 1 << index;
-      if (used & bit) continue;
-      let total = conflicts;
-      for (const neighbour of neighbours[i]) {
-        if (similar(index, assigned[neighbour])) total++;
-      }
-      assigned[i] = index;
-      search(i + 1, total, used | bit);
-      if (fewestConflicts === 0) return;
-    }
+    groups.forEach((members, g) => {
+      if (usedGroup.has(g)) return;
+      const lineage = { top: t, insideTop: inside(members), steps: new Map([[t, members]]) };
+      lineages.push(lineage);
+      here.push({ lineage, members });
+    });
+    above = here;
   }
-
-  search(0, 0, 0);
-  ordered.forEach((bloc, i) => {
-    bloc.colour = PALETTE[best[i]];
-    bloc.ink = DARK_INK.has(best[i]) ? '#15151b' : '#ffffff';
+  lineages.sort(before);
+  lineages.forEach((l, i) => {
+    l.letter = i < 26 ? String.fromCharCode(65 + i) : `Z${i - 25}`;
+    l.name = `Group ${l.letter}`;
   });
+
+  // At each step the first MAX_BLOCS lineages present (by letter) are shown.
+  const shownAt = new Map(STEPS.map(t => [t, lineages.filter(l => l.steps.has(t)).slice(0, MAX_BLOCS)]));
+  assignLineageColours(lineages, shownAt, regionOf, borders);
+  return { lineages, shownAt };
+}
+
+// One colour per lineage, fixed for the year range. Lineages shown together at some step never
+// share a colour; neighbours on the map avoid easily confused colours where possible; a bloc's
+// regions still pick its preferred colour first (Nordic teal, Balkan sand, ...).
+function assignLineageColours(lineages, shownAt, regionOf, borders) {
+  const together = new Map(lineages.map(l => [l, new Set()]));
+  for (const shown of shownAt.values()) for (const a of shown) for (const b of shown) if (a !== b) together.get(a).add(b);
+
+  const membersOf = l => new Set([...l.steps.values()].flat());
+  const lineagesOf = new Map();
+  for (const l of lineages) for (const id of membersOf(l)) {
+    if (!lineagesOf.has(id)) lineagesOf.set(id, new Set());
+    lineagesOf.get(id).add(l);
+  }
+  const bordering = new Map(lineages.map(l => [l, new Set()]));
+  for (const [a, b] of borders) {
+    for (const x of lineagesOf.get(a) ?? []) for (const y of lineagesOf.get(b) ?? []) {
+      if (x !== y) { bordering.get(x).add(y); bordering.get(y).add(x); }
+    }
+  }
+
+  for (const l of lineages) {   // in letter order, so the most lasting blocs get their first choice
+    const regions = d3.rollups(l.steps.get(l.top), group => group.length, regionOf).sort((a, b) => b[1] - a[1]);
+    const choices = [...new Set([...regions.map(([r]) => REGION_COLOUR[r]).filter(i => i != null), ...PALETTE.keys()])];
+    const clash = i => [...together.get(l)].filter(o => o.colourIndex === i).length;
+    const confusable = i => [...together.get(l)].some(o => o.colourIndex != null && bordering.get(l).has(o) && similar(i, o.colourIndex));
+    const index = choices.find(i => !clash(i) && !confusable(i))
+      ?? choices.find(i => !clash(i))
+      ?? d3.least(choices, clash);   // more lineages shown together than colours: least shared colour
+    l.colourIndex = index;
+    l.colour = PALETTE[index];
+    l.ink = DARK_INK.has(index) ? '#15151b' : '#ffffff';
+  }
 }
 
 /**
- * The blocs at a strength threshold, with their colour, letter and name ("Group A").
- * Most countries end up in none, which is fine: they vote differently from year to year.
- * If more blocs clear the threshold than there are colours, the strongest ones are kept.
+ * The blocs at a strength threshold, with their colour, letter and name ("Group A"), in letter
+ * order. Most countries end up in none, which is fine: they vote differently from year to year.
+ * If more blocs clear the threshold than can be shown, the most lasting ones (earliest letters) are kept.
  * @returns {{blocs: object[], hidden: number}} hidden: blocs left out because of MAX_BLOCS
  */
 export function describeBlocs(model, threshold, regionOf, borders) {
-  const { tree, fav } = model;
-  const all = tree.strongGroups(threshold).map(members => {
+  model.lineages ??= buildLineages(model, regionOf, borders);
+  const { lineages, shownAt } = model.lineages;
+  const step = d3.least(STEPS, t => Math.abs(t - threshold));
+  const { fav } = model;
+  const blocs = shownAt.get(step).map(l => {
+    const members = l.steps.get(step);
     const regions = d3.rollups(members, group => group.length, regionOf).sort((a, b) => b[1] - a[1]);
     const inside = d3.mean(d3.cross(members, members).filter(([a, b]) => a !== b && fav(a, b)), ([a, b]) => fav(a, b).fav);
-    // what a member gets from the rest of its bloc in one final: bigger blocs and closer blocs both count
-    return { members, regions, inside, pull: inside * (members.length - 1), set: new Set(members) };
+    return { members, regions, inside, pull: inside * (members.length - 1), set: new Set(members),
+      letter: l.letter, name: l.name, colour: l.colour, ink: l.ink };
   });
-  const kept = new Set(d3.sort(all, b => -b.pull).slice(0, MAX_BLOCS));
-  const blocs = all.filter(b => kept.has(b));
-
-  assignBlocColours(blocs, borders);
-  blocs.forEach((bloc, i) => {
-    bloc.letter = String.fromCharCode(65 + i);
-    bloc.name = `Group ${bloc.letter}`;
-  });
-  return { blocs, hidden: all.length - blocs.length };
+  const present = lineages.filter(l => l.steps.has(step)).length;
+  return { blocs, hidden: present - blocs.length };
 }
