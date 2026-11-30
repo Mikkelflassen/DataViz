@@ -83,12 +83,15 @@ const similar = (a, b) => SIMILAR_COLOURS.some(([x, y]) => (a === x && b === y) 
 
 // ---------- the same bloc keeps its colour whatever the sliders say, and its letter along the strength slider
 //
-// 1. Along the strength slider a bloc is followed as a "lineage". Going down from the top step, a
-//    bloc continues the lineage it shares the most members with one step higher. So when a bloc
-//    splits as the slider moves up, the bigger part keeps its letter and colour and the smaller
-//    part shows up as its own bloc (ties: the more lasting lineage continues).
+// 1. Along the strength slider a bloc is followed as a "lineage". The blocs that still exist at the
+//    top step (+6.0) get the first letters, A, B, C, ... (ties: the closer bloc, i.e. higher mean
+//    favoritism between members). Going down they grow, and keep their letter and colour. Going
+//    down from the top, a bloc continues the most lasting lineage it shares members with one step
+//    higher, so when two blocs merge, the merged bloc keeps the earlier letter. Seen from below:
+//    when a bloc splits as the slider moves up, the part with the earlier letter keeps it and the
+//    other part comes out with its own letter (one that is not in use there) and its own colour.
 // 2. Letters, per year range: by how long a lineage lasts as the slider moves up (A survives to the
-//    highest strength; ties: the closer bloc, i.e. higher mean favoritism between members). So
+//    highest strength; ties: the closer bloc). So
 //    moving the slider up, the blocs that disappear are always those with the letters furthest from
 //    A, and along the strength slider a bloc never changes letter. A fixed letter for every year
 //    range is not possible together with that rule: which bloc outlasts which depends on the years
@@ -117,7 +120,7 @@ function traceLineages(model) {
       const shared = members.filter(id => up.includes(id)).length;
       if (shared) pairs.push({ g, lineage, shared });
     }));
-    pairs.sort((x, y) => y.shared - x.shared || lasting(x.lineage, y.lineage));
+    pairs.sort((x, y) => lasting(x.lineage, y.lineage) || y.shared - x.shared);
     const usedGroup = new Set(), usedLineage = new Set(), here = [];
     for (const { g, lineage } of pairs) {
       if (usedGroup.has(g) || usedLineage.has(lineage)) continue;
