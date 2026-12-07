@@ -175,9 +175,11 @@ startPage(async () => {
     $('matrix-years').textContent = yearsLabel(state.from, state.to);
     renderMatrix();
     renderList();
-    map.markInert(id => !model.included.has(id));
+    // Only bloc members are coloured. Every other country (no bloc, too little data, or not in
+    // the contest in these years) is grey like the countries outside Eurovision, with no hover.
+    map.markAbsent(id => !blocOf(id));
     map.paint({
-      fill: id => blocOf(id)?.colour ?? (model.included.has(id) ? 'var(--no-bloc)' : null),
+      fill: id => blocOf(id)?.colour ?? 'var(--land)',
       ink: id => blocOf(id)?.ink ?? 'var(--muted)',
     });
     map.relabel(id => blocOf(id)?.letter ?? '', 22);   // the letter says which bloc, so colour is not the only cue
