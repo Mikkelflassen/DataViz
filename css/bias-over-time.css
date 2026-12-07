@@ -12,10 +12,11 @@ svg.wide { min-width: 720px; }
   linear-gradient(var(--fg), var(--fg)) center / 1.4px 100% no-repeat,
   linear-gradient(var(--fg), var(--fg)) center top / 7px 1.4px no-repeat,
   linear-gradient(var(--fg), var(--fg)) center bottom / 7px 1.4px no-repeat; }
-.bval { font: 600 9.5px var(--mono); fill: var(--fg-2); letter-spacing: -.2px; }
+/* bars in a group touch; a hairline in the card colour keeps neighbours apart */
+.vbar .fill { stroke: var(--surface); stroke-width: 1; }
+.bval { font: 600 9.5px var(--mono); }
 .glabel { font-size: 13px; font-weight: 700; fill: var(--fg); cursor: help; text-decoration: underline dotted; text-underline-offset: 3px; outline: none; }
 .glabel:hover, .glabel:focus-visible { fill: var(--accent); }
-.glabel.other { font-weight: 500; fill: var(--fg-2); }
 .keys-kinds .swatch.c-oi-sky { --c: var(--oi-sky); border: 0; }
 .keys-kinds .swatch.c-oi-blue { --c: var(--oi-blue); border: 0; }
 .keys-kinds .swatch.c-oi-orange { --c: var(--oi-orange); border: 0; }

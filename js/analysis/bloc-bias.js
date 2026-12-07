@@ -17,8 +17,8 @@
 // systems up to 1974, the 12-point system 1975-2003, semi-finals and many new countries
 // 2004-2015, and the split jury/televote vote from 2016.
 //
-// A bar per bloc and kind of vote (or period): the votes a member gave to another member of the same bloc.
-// "other" collects every other vote: between two blocs, or from or to a country in no bloc.
+// A bar per bloc and kind of vote (or period): the votes a member gave to another member of the
+// same bloc. Every other vote (between two blocs, or from or to a country in no bloc) is left out.
 //
 // Some blocs barely met in some periods (many countries only joined in the 1990s), so a plain
 // average of a few votes is mostly noise. Two standard tools make those bars usable:
@@ -29,10 +29,15 @@
 //    blocs for the same kind of vote, with weight w = tau^2 / (tau^2 + se^2), where tau^2 is how
 //    much the blocs really differ (method of moments: the vote-weighted spread of the bloc averages
 //    minus their average squared standard error). A bloc with many votes keeps w close to 1; one
-//    with a few votes leans on the shared average. 95% interval: estimate +/- 1.96 * sqrt(w) * se.
-//    "other" rests on thousands of votes and is not pooled. With fewer than three blocs that have
-//    votes in a period there is too little to estimate tau from (the James-Stein / empirical Bayes
+//    with a few votes leans on the shared average. With fewer than three blocs that have votes in
+//    a period there is too little to estimate tau from (the James-Stein / empirical Bayes
 //    shrinkage needs at least three groups), so those bars are left unpooled (w = 1).
+//    95% interval: estimate +/- 1.96 * sqrt(w * se^2 + (1 - w)^2 * se_prior^2), where se_prior is
+//    the standard error of the shared average itself (Morris 1983). The second term matters when
+//    the blocs differ less than their noise: then tau^2 comes out at zero, w is zero, every bar
+//    equals the shared average, and the interval is how certain that average is. (Without it the
+//    interval shrank to nothing, e.g. televote 2004-2008 at minimum strength 4.5 and up, where
+//    every bar was +7.5 with no line.)
 /* global d3 */
 
 import { REFERENCE_YEARS } from '../shared/data.js';
@@ -82,22 +87,22 @@ export function extraPointsByKind(votes, split, kinds = KINDS) {
 }
 
 /**
- * One bar per bloc (by name) and per kind of vote, plus "other".
+ * One bar per bloc (by name) and per kind of vote.
  * @returns {Map<string, Map<string, {raw, n, contests, first, last, se, w, est, lo, hi}>>}
- *          bloc name (or 'other') -> kind key -> bar; a bloc whose members never voted for each
- *          other in a period has no bar for that kind.
+ *          bloc name -> kind key -> bar; a bloc whose members never voted for each other in a
+ *          period has no bar for that kind.
  */
 export function blocBars(extra, blocs, kinds = KINDS) {
   const blocOf = new Map(blocs.flatMap(b => b.members.map(id => [id, b.name])));
-  const bars = new Map([...blocs.map(b => [b.name, new Map()]), ['other', new Map()]]);
+  const bars = new Map(blocs.map(b => [b.name, new Map()]));
   const random = d3.randomLcg(1);   // fixed seed: the same blocs always give the same intervals
 
   for (const kind of kinds) {
     const per = new Map();   // bloc -> year -> extra points of each vote
     for (const [year, rows] of extra.get(kind.key)) {
       for (const r of rows) {
-        const own = blocOf.get(r.giver);
-        const key = own && own === blocOf.get(r.receiver) ? own : 'other';
+        const key = blocOf.get(r.giver);
+        if (!key || key !== blocOf.get(r.receiver)) continue;   // not within one bloc
         if (!per.has(key)) per.set(key, new Map());
         const byYear = per.get(key);
         if (!byYear.has(year)) byYear.set(year, []);
@@ -123,15 +128,16 @@ export function blocBars(extra, blocs, kinds = KINDS) {
       stats.set(key, { raw, n, contests: clusters.length, first: d3.min(years.keys()), last: d3.max(years.keys()), se });
     }
 
-    const own = [...stats].filter(([key]) => key !== 'other').map(([, v]) => v);
+    const own = [...stats.values()];
     const total = d3.sum(own, v => v.n);
     const prior = total ? d3.sum(own, v => v.raw * v.n) / total : 0;
+    const priorVar = total ? d3.sum(own, v => (v.n * v.se) ** 2) / total ** 2 : 0;   // se of the shared average, squared
     const spread = total ? d3.sum(own, v => v.n * (v.raw - prior) ** 2) / total : 0;
     const tau2 = Math.max(1e-6, spread - (total ? d3.sum(own, v => v.n * v.se ** 2) / total : 0));
     for (const [key, v] of stats) {
-      const w = key === 'other' || v.se === 0 || own.length < 3 ? 1 : tau2 / (tau2 + v.se ** 2);
+      const w = v.se === 0 || own.length < 3 ? 1 : tau2 / (tau2 + v.se ** 2);
       const est = w * v.raw + (1 - w) * prior;
-      const half = 1.96 * Math.sqrt(w) * v.se;
+      const half = 1.96 * Math.sqrt(w * v.se ** 2 + (1 - w) ** 2 * priorVar);
       bars.get(key).set(kind.key, { ...v, w, est, lo: est - half, hi: est + half });
     }
   }
