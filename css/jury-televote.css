@@ -9,7 +9,7 @@
 .scatter-box { width: 100%; max-width: 760px; margin: 0 auto; }
 .dot { cursor: pointer; }
 .c-cutoff { --c: var(--line-strong); }
-.swatch.line.c-cutoff { border-top-width: 1px; opacity: .6; }
+.swatch.line.c-cutoff { border-top-width: 1px; opacity: .8; }
 .gap-lists { display: grid; grid-template-columns: 1fr 1fr; gap: 0 22px; }
 .gap-lists .lbl { margin-bottom: 4px; }
 .gaps-card { container-type: inline-size; }
