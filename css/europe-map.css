@@ -17,5 +17,9 @@
 .country.micro.is-absent { stroke: var(--line-strong); stroke-width: .75; pointer-events: all; }
 .country.boxed.is-absent { stroke: var(--line); }
 /* a country without data keeps its code, in grey */
+/* a code placed in the sea beside its country (Cyprus) is dark, whatever the country's colour */
+.map-labels text.in-sea { fill: var(--fg); }
 .map-labels text.is-absent { fill: var(--muted); }
+/* grey, but with votes to show once picked: can be hovered and clicked */
+.country.is-absent.is-clickable { pointer-events: auto; cursor: pointer; }
 .country.is-inert { pointer-events: none; cursor: default; }

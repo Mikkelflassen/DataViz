@@ -80,8 +80,9 @@ startPage(async () => {
   // Same minimum as for pairs, so one lucky final doesn't top the list.
   const enoughFinals = t => t && t.finals >= minSharedFinals(state.from, state.to);
   const scoreFor = id => (enoughFinals(totalFor(id)) ? totalFor(id) : null);
-  // A country can be picked when it was in enough finals in the selected years.
-  const selectable = id => !!scoreFor(id);
+  // A country can be picked when it has any votes in the selected years, given or received,
+  // even too few for an average of its own (e.g. Montenegro: few finals, but it votes every year).
+  const selectable = id => known.has(id) && totals().present.has(id);
   const thousands = d3.format(',');
   if (state.focus && !selectable(state.focus)) state.focus = null;
 
@@ -92,12 +93,14 @@ startPage(async () => {
   // Short tooltips: average, total points, finals.
   const tipLines = (title, avg, points, finals) => `<b>${title}</b><br>` +
     `<span class="m">Average ${signed(avg)}</span><br><span class="m">Total points ${thousands(points)}</span><br><span class="m">Finals ${finals}</span>`;
+  // Grey countries that can still be picked get a short tooltip saying why they are grey.
+  const greyTip = title => `<b>${title}</b><br><span class="m">Too few finals for an average</span>`;
   function countryTip(id) {
-    if (!state.focus) { const t = scoreFor(id); return t ? tipLines(nameOf(id), t.score, t.points, t.finals) : ''; }
+    if (!state.focus) { const t = scoreFor(id); return t ? tipLines(nameOf(id), t.score, t.points, t.finals) : greyTip(nameOf(id)); }
     if (id === state.focus) return `<b>${nameOf(id)}</b><br><span class="m">Selected</span>`;
     const [giver, receiver] = pairFor(id);
     const v = valueFor(id);
-    return v ? tipLines(`${nameOf(giver)} → ${nameOf(receiver)}`, v.fav, v.points, v.finals) : '';
+    return v ? tipLines(`${nameOf(giver)} → ${nameOf(receiver)}`, v.fav, v.points, v.finals) : greyTip(`${nameOf(giver)} → ${nameOf(receiver)}`);
   }
 
   const mapSvg = d3.select('#map');
@@ -105,13 +108,11 @@ startPage(async () => {
     enter: (e, id) => highlightCountry(id),
     move: (e, id) => { const html = countryTip(id); if (html) tooltip.show(e, html); else tooltip.hide(); },
     leave: () => { highlightCountry(null); tooltip.hide(); },
+    // Any country with data can be picked, grey or not. Clicking the selected country, or a
+    // country with no votes at all in these years, goes back to the overview.
     click: (e, id) => {
-      if (e.currentTarget.classList.contains('is-absent')) {
-        if (state.focus) setFocus(null);
-        return;
-      }
-      // a country without enough finals in these years can't be picked
-      if (id === state.focus) setFocus(null); else if (selectable(id)) setFocus(id);
+      if (id !== state.focus && selectable(id)) setFocus(id);
+      else if (state.focus) setFocus(null);
     },
   });
   mapSvg.on('click.reset', event => {
@@ -256,7 +257,7 @@ startPage(async () => {
     // an average. Grey countries can clear a selection, but cannot become the selected country.
     const noData = focus ? id => id !== focus && !valueFor(id) : id => !scoreFor(id);
     const absentFill = 'var(--land)', absentInk = 'transparent';
-    map.markAbsent(noData);
+    map.markAbsent(noData, id => id !== focus && selectable(id));
     mapSvg.classed('has-selected-country', !!focus);
     for (const option of $('focus').options) option.disabled = !!option.value && !selectable(option.value);
 
@@ -274,7 +275,7 @@ startPage(async () => {
         .sort((a, b) => d3.descending(a.t.score, b.t.score));
       const fill = d => colour(d.t.score), ink = d => colour.ink(d.t.score), text = d => signed(d.t.score);
       fillList('#top', ranked.slice(0, 5), fill, ink, text);
-      fillList('#low', ranked.slice(-3).reverse(), fill, ink, text);
+      fillList('#low', ranked.slice(Math.max(5, ranked.length - 3)).reverse(), fill, ink, text);
     } else {
       // ---------- one country: favoritism toward it or from it
       const name = nameOf(focus);
@@ -290,7 +291,7 @@ startPage(async () => {
         .sort((a, b) => d3.descending(a.value.fav, b.value.fav));
       const fill = d => colour(d.value.fav), ink = d => colour.ink(d.value.fav), text = d => signed(d.value.fav);
       fillList('#top', ranked.slice(0, 5), fill, ink, text);
-      fillList('#low', ranked.slice(-3).reverse(), fill, ink, text);
+      fillList('#low', ranked.slice(Math.max(5, ranked.length - 3)).reverse(), fill, ink, text);
     }
 
     $('key-selected').hidden = !focus;

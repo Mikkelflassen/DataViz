@@ -23,8 +23,8 @@ const BIG_ENOUGH = 2200;   // px² on the 960-wide drawing
 // A code must sit inside its own country without touching a border. For each label we test
 // where its text box fits completely inside the country's shape (SVG isPointInFill on points
 // all over the box), take the roomiest spot closest to the preferred position, and only make
-// the text smaller if nothing fits. A country too small for even the smallest size gets its
-// code in the sea right next to it, where it overlaps no other country.
+// the text smaller if nothing fits. A country by open water that is too small for its code
+// (Cyprus) gets it at full size in the sea right next to it, where it overlaps no other country.
 
 const MIN_LABEL_SIZE = 7;
 const CAP_HEIGHT = 0.72;   // capital letters, as a share of the font size
@@ -67,7 +67,7 @@ function boxInSea(blockers, x, y, w, h) {
 }
 
 /** Best centre for a w×h box: where fits() holds with the most room, nearest the anchor. */
-function findSpot(fits, area, ax, ay, w, h) {
+function findSpot(fits, area, ax, ay, w, h, pads = [2.5, 1.5, 0.5]) {
   const step = Math.max(1, Math.min(area.width, area.height) / 30);
   // candidate centres, nearest the anchor first, so the first one that fits is the answer
   const candidates = [[ax, ay]];
@@ -75,7 +75,7 @@ function findSpot(fits, area, ax, ay, w, h) {
     for (let cy = area.y; cy <= area.y + area.height; cy += step) candidates.push([cx, cy]);
   }
   candidates.sort((a, b) => ((a[0] - ax) ** 2 + (a[1] - ay) ** 2) - ((b[0] - ax) ** 2 + (b[1] - ay) ** 2));
-  for (const pad of [2.5, 1.5, 0.5]) {
+  for (const pad of pads) {
     const found = candidates.find(([cx, cy]) => fits(cx - w / 2 - pad, cy - h / 2 - pad, w + 2 * pad, h + 2 * pad));
     if (found) return found;
   }
@@ -89,21 +89,42 @@ function placeLabel(text, shape, blockers, minSize) {
     return [text.getBBox().width, size * CAP_HEIGHT];
   };
   const area = shape.getBBox();
-  for (let size = largest; size >= minSize; size -= 0.5) {
-    const [w, h] = measure(size);
-    const spot = findSpot((x, y, bw, bh) => boxInside(shape, x, y, bw, bh), area, ax, ay, w, h);
-    if (spot) return { x: spot[0], y: spot[1] + h / 2, size };
+  const inside = (x, y, bw, bh) => boxInside(shape, x, y, bw, bh);
+  // In open water right next to the country (Cyprus): close enough to read as its code.
+  const inSea = (w, h) => {
+    const gap = h * 1.5;
+    const around = { x: area.x - w - gap, y: area.y - h - gap, width: area.width + 2 * (w + gap), height: area.height + 2 * (h + gap) };
+    const near = blockers.filter(b => {   // only the countries that reach into the search area
+      const r = b.getBBox();
+      return r.x < around.x + around.width && r.x + r.width > around.x && r.y < around.y + around.height && r.y + r.height > around.y;
+    });
+    // ...and touching its own coast: some point just around the box is in the country
+    const touches = (x, y, bw, bh) => {
+      const point = new DOMPoint(), m = 4;
+      for (let i = 0; i <= 8; i++) {
+        for ([point.x, point.y] of [[x - m + (bw + 2 * m) * i / 8, y - m], [x - m + (bw + 2 * m) * i / 8, y + bh + m],
+          [x - m, y - m + (bh + 2 * m) * i / 8], [x + bw + m, y - m + (bh + 2 * m) * i / 8]]) {
+          if (shape.isPointInFill(point)) return true;
+        }
+      }
+      return false;
+    };
+    return findSpot((x, y, bw, bh) => touches(x, y, bw, bh) && boxInSea(near, x, y, bw, bh), around, ax, ay, w, h, [3, 2]);
+  };
+  const at = (spot, size, h, sea = false) => ({ x: spot[0], y: spot[1] + h / 2, size, sea });
+
+  // 1. inside at full size; 2. beside it in the sea at full size; 3. inside, smaller
+  let [w, h] = measure(largest);
+  let spot = findSpot(inside, area, ax, ay, w, h);
+  if (spot) return at(spot, largest, h);
+  spot = inSea(w, h);
+  if (spot) return at(spot, largest, h, true);
+  for (let size = largest - 0.5; size >= minSize; size -= 0.5) {
+    [w, h] = measure(size);
+    spot = findSpot(inside, area, ax, ay, w, h);
+    if (spot) return at(spot, size, h);
   }
-  // Too small for any size: put the code in the sea beside the country.
-  const size = Math.max(minSize, Math.min(largest, 9));
-  const [w, h] = measure(size);
-  const around = { x: area.x - 30, y: area.y - 30, width: area.width + 60, height: area.height + 60 };
-  const near = blockers.filter(b => {   // only the countries that reach into the search area
-    const r = b.getBBox();
-    return r.x < around.x + around.width + 10 && r.x + r.width > around.x - 10 && r.y < around.y + around.height + 10 && r.y + r.height > around.y - 10;
-  });
-  const spot = findSpot((x, y, bw, bh) => boxInSea(near, x, y, bw, bh), around, ax, ay, w, h);
-  return spot ? { x: spot[0], y: spot[1] + h / 2, size } : { x: ax, y: ay + h / 2, size: minSize };
+  return at([ax, ay], minSize, minSize * CAP_HEIGHT);
 }
 
 function fitLabels(labels, svg, root, minSize) {
@@ -116,7 +137,8 @@ function fitLabels(labels, svg, root, minSize) {
     if (!shape || !this.textContent) return;   // e.g. the Yugoslavia box: the code is centred on it
     const key = `${id}|${this.textContent}|${this.dataset.size}|${minSize}`;
     if (!placements.has(key)) placements.set(key, placeLabel(this, shape, blockers, minSize));
-    const { x, y, size } = placements.get(key);
+    const { x, y, size, sea } = placements.get(key);
+    this.classList.toggle('in-sea', sea);   // on the water, so always dark (see europe-map.css)
     this.setAttribute('x', x);
     this.setAttribute('y', y);
     this.setAttribute('font-size', size);
@@ -180,18 +202,20 @@ export function createEuropeMap(svg, topology, handlers = {}) {
     if (selectedOutline) outlines.node().append(selectedOutline);
   }
 
+  // Grey countries have no hover, unless they can still be clicked (see markAbsent).
+  const inactive = e => e.currentTarget.classList.contains('is-absent') && !e.currentTarget.classList.contains('is-clickable');
   const listen = selection => selection
     .on('mouseenter', (e, id) => {
-      if (e.currentTarget.classList.contains('is-absent')) return;
+      if (inactive(e)) return;
       hovered = id;
       drawOutlines();
       handlers.enter?.(e, id);
     })
     .on('mousemove', (e, id) => {
-      if (!e.currentTarget.classList.contains('is-absent')) handlers.move?.(e, id);
+      if (!inactive(e)) handlers.move?.(e, id);
     })
     .on('mouseleave', (e, id) => {
-      if (e.currentTarget.classList.contains('is-absent')) return;
+      if (inactive(e)) return;
       hovered = null;
       drawOutlines();
       handlers.leave?.(e, id);
@@ -292,13 +316,17 @@ export function createEuropeMap(svg, topology, handlers = {}) {
     spotlight(ids) {
       countries.classed('is-dim', id => !!ids && !ids.has(id));
     },
-    /** Mark countries that have no data at all, e.g. were in no final in the selected years. */
-    // They are grey like the countries outside Eurovision, keep their code (in grey), and have no hover.
-    markAbsent(isAbsent) {
+    /**
+     * Grey out countries without data to show. isClickable(id) marks the grey ones that can
+     * still be hovered and clicked (they have votes, just too few for an average).
+     */
+    // Grey like the countries outside Eurovision, keeping their code (in grey).
+    markAbsent(isAbsent, isClickable) {
       const absent = id => !!isAbsent?.(id);
-      countries.classed('is-absent', absent);
+      const clickable = id => absent(id) && !!isClickable?.(id);
+      countries.classed('is-absent', absent).classed('is-clickable', clickable);
       labels.classed('is-absent', absent);
-      if (hovered && absent(hovered)) { hovered = null; drawOutlines(); }
+      if (hovered && absent(hovered) && !clickable(hovered)) { hovered = null; drawOutlines(); }
     },
     /** Countries without data: no hover or click, but they keep their fill (e.g. hatched). */
     markInert(isInert) {
