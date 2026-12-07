@@ -12,8 +12,9 @@
 //  - the full y axis, from zero;
 //  - the bars in a group touch (as in the lecture's grouped column chart), and the gap between
 //    groups is 75% of a bar's width (the lecture's 50-75%);
-//  - the groups always fill the full width of the chart, whatever the number of groups, so every
-//    view looks the same;
+//  - the groups fill the full width of the chart, but a bar is never wider than MAX_BAR: with only
+//    a few blocs the bars stay at that width and sit in the middle of the full-width grid, instead
+//    of growing fat;
 //  - no numbers on the bars: the grid gives the values.
 //
 // Colours of the bars: the Okabe-Ito colour-blind-safe palette, used as given (no tints), the same
@@ -25,6 +26,7 @@
 import { KINDS } from '../analysis/bloc-bias.js';   // the default split; PERIODS is the other
 
 const GAP = 0.75;      // gap between groups, as a share of one bar's width (lecture 3: 50-75%)
+const MAX_BAR = 30;    // widest a bar may get (viewBox units); 6 regions or 8 blocs are narrower than this
 
 /**
  * @param bars    analysis/bloc-bias.js blocBars()
@@ -51,13 +53,14 @@ export function renderBlocBias(svgNode, tooltip, { bars, blocs, nameOf, mode = '
   const all = groups.flatMap(g => g.bars.filter(known).flatMap(b => [b.lo, b.hi]));
   const y = d3.scaleLinear(d3.extent([...all, 0]), [H - M.bottom, M.top]).nice();
 
-  // bar width: the groups fill the chart's width
+  // bar width: the groups fill the chart's width, up to MAX_BAR; any space left is split evenly on both sides
   const K = kinds.length, G = groups.length;
   const units = G * K + (G + 1) * GAP;   // in bar widths: the bars, a gap between groups and a gap at each end
   const plotW = W - M.left - M.right;
-  const bw = plotW / units;
+  const bw = Math.min(plotW / units, MAX_BAR);
   const left = M.left, right = W - M.right;
-  const groupX = i => left + bw * (GAP + i * (K + GAP));
+  const start = left + (plotW - units * bw) / 2;
+  const groupX = i => start + bw * (GAP + i * (K + GAP));
   const groupW = K * bw;
 
   const grid = svg.append('g').attr('class', 'grid').selectAll('g').data(y.ticks(6)).join('g');
