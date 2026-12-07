@@ -122,17 +122,18 @@ export function createEuropeMap(svg, topology, handlers = {}) {
     .attr('cx', id => (position[id] = projection(MICRO_STATES[id]))[0]).attr('cy', id => position[id][1]).attr('r', 5.5)
     .call(listen);
 
-  // Boxes in the Atlantic: two countries that no longer exist, and Australia.
+  // Boxes in the Atlantic: Yugoslavia, which no longer exists, and Australia. (Serbia &
+  // Montenegro has no box: in two finals it almost never has enough data to show.)
   const boxX = 18, boxY = 190;
   const boxes = svg.append('g');
   boxes.append('text').attr('class', 'map-note').attr('x', boxX).attr('y', boxY - 8).text('historical');
   // Positioned with x/y on the rect itself, not a transform on a parent group: the hover
   // outline is a copy of the element alone and would otherwise land in the top-left corner.
-  boxes.selectAll('rect.boxed').data(['yu', 'cs']).join('rect')
-    .attr('class', 'country boxed').attr('data-c', id => id)
-    .attr('x', (id, i) => boxX + i * 66).attr('y', boxY).attr('width', 58).attr('height', 50).attr('rx', 5)
-    .each((id, i) => { position[id] = [boxX + i * 66 + 29, boxY + 25]; })
+  boxes.append('rect').datum('yu')
+    .attr('class', 'country boxed').attr('data-c', 'yu')
+    .attr('x', boxX).attr('y', boxY).attr('width', 58).attr('height', 50).attr('rx', 5)
     .call(listen);
+  position.yu = [boxX + 29, boxY + 25];
 
   const auX = boxX, auY = boxY + 178, auW = 150, auH = 128;   // in the sea between Ireland and Spain
   boxes.append('text').attr('class', 'map-note').attr('x', auX).attr('y', auY - 8).text('Australia, since 2015');
@@ -142,10 +143,10 @@ export function createEuropeMap(svg, topology, handlers = {}) {
   position.au = auPath.centroid(australia);
 
   // Labels: two-letter codes, on top of everything and never in the way of the pointer.
-  const labelled = [...Object.keys(labelSize), 'yu', 'cs', 'au'];
+  const labelled = [...Object.keys(labelSize), 'yu', 'au'];
   const labels = svg.append('g').attr('class', 'map-labels').selectAll('text').data(labelled).join('text')
     .attr('data-label', id => id).attr('text-anchor', 'middle')
-    .classed('boxed-label', id => id === 'yu' || id === 'cs')
+    .classed('boxed-label', id => id === 'yu')
     .attr('font-size', id => labelSize[id] ?? 10.5)
     .attr('x', id => position[id][0]).attr('y', id => position[id][1] + 4)
     .text(id => id.toUpperCase());
