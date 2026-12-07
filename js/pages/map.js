@@ -15,7 +15,11 @@ import { countryFromHash } from '../shared/detect-country.js';
 const $ = id => document.getElementById(id);
 
 startPage(async () => {
-  const [countries, votes, topology] = await Promise.all([loadCountries(), loadVotes(), d3.json('data/europe.topo.json')]);
+  const [allCountries, votes, topology] = await Promise.all([loadCountries(), loadVotes(), d3.json('data/europe.topo.json')]);
+  // Serbia & Montenegro (two finals, 2004-2005) is left off this page: almost every year range
+  // gives it too few finals to show anything. Its votes still count in everyone else's numbers.
+  const OFF_PAGE = new Set(['cs']);
+  const countries = allCountries.filter(c => !OFF_PAGE.has(c.id));
   const nameOf = id => byId.get(id).name;
   const byId = new Map(countries.map(c => [c.id, c]));
   const known = new Set(byId.keys());
@@ -88,8 +92,8 @@ startPage(async () => {
   // Short tooltips: average, total points, finals.
   const tipLines = (title, avg, points, finals) => `<b>${title}</b><br>` +
     `<span class="m">Average ${signed(avg)}</span><br><span class="m">Total points ${thousands(points)}</span><br><span class="m">Finals ${finals}</span>`;
-  // Only the historical boxes can be hovered without data (see europe-map.css); the
-  // tooltip then says why the box is empty.
+  // Only the Yugoslavia box can be hovered without data (see europe-map.css); the
+  // tooltip then says why it is empty.
   const noDataTip = (title, why) => `<b>${title}</b><br><span class="m">${why}</span>`;
   const finalsWord = n => `${n} final${n === 1 ? '' : 's'}`;
   function countryTip(id) {
@@ -140,6 +144,7 @@ startPage(async () => {
     for (const [key, there] of avg) {
       let [a, b] = key.split('>');
       if (a > b) continue;                          // each pair once
+      if (OFF_PAGE.has(a) || OFF_PAGE.has(b)) continue;
       const back = avg.get(pairKey(b, a));
       if (!back) continue;
       let ab = there.fav, ba = back.fav;
