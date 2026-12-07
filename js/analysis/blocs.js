@@ -97,13 +97,13 @@ const similar = (a, b) => SIMILAR_COLOURS.some(([x, y]) => (a === x && b === y) 
 //    range is not possible together with that rule: which bloc outlasts which depends on the years
 //    (Estonia-Finland outlasts Slovenia-Croatia-Bosnia in some ranges, the reverse in others).
 // 3. Colours follow the bloc across year ranges as well. They are fixed once on the full range
-//    (1957-2023), keeping apart blocs that are shown together there or in the preset ranges. In any
+//    (1957-2023), keeping apart blocs that are shown together there or in the eras (PRESETS). In any
 //    year range, a lineage takes the colour of the full-range lineage it shares the most countries
 //    with (overlap of their members at the strongest step, or else of all their members, at least half). Only if two blocs shown together would get
 //    the same colour, or a bloc has no full-range match, is another colour picked.
 
 const STEPS = d3.range(STRENGTH.min, STRENGTH.max + STRENGTH.step / 2, STRENGTH.step);
-const PRESETS = [[1975, 2003], [2004, 2015], [2016, 2023]];   // the preset buttons on the blocs page
+const PRESETS = [[1975, 2003], [2004, 2015], [2016, 2023]];   // the eras of the voting system
 const MIN_OVERLAP = 1 / 2;   // Jaccard overlap of member lists to count as the same bloc in another year range
 
 function traceLineages(model) {
@@ -174,7 +174,7 @@ function buildLineages(model, regionOf, borders) {
     const lineages = traceLineages(full);
     lineages.forEach((l, i) => { l.rank = i; });
     reference = { votes: model.votes, lineages };
-    // blocs shown together in the preset ranges should not share a colour either
+    // blocs shown together in those eras should not share a colour either
     const extra = [];
     for (const [from, to] of PRESETS) {
       const local = traceLineages(analyseVotes(model.votes, from, to));

@@ -8,7 +8,7 @@ import { startPage, onThemeChange, segmented } from '../shared/page.js';
 import { loadCountries, loadVotes, pairAverages, pairKey, minSharedFinals, signed, yearsLabel, FIRST_YEAR, LAST_YEAR } from '../shared/data.js';
 import { createEuropeMap } from '../shared/europe-map.js';
 import { createFavoritismScale, drawFavoritismLegend } from '../shared/favoritism-scale.js';
-import { createYearRange, wirePresets } from '../shared/year-range.js';
+import { createYearRange } from '../shared/year-range.js';
 import { createTooltip } from '../shared/tooltip.js';
 import { countryFromHash } from '../shared/detect-country.js';
 
@@ -344,22 +344,19 @@ startPage(async () => {
 
   $('bonds').addEventListener('change', e => { state.bonds = +e.target.value; render(); });
 
-  const markPreset = wirePresets($('presets'), (from, to) => { slider.set(from, to); setYears(from, to); });
   let frame = 0;
   function setYears(from, to) {
     state.from = from;
     state.to = to;
     $('years-value').textContent = yearsLabel(from, to) + (from === 2020 && to === 2020 ? ' (no contest)' : '');
-    markPreset(from, to);
     // the selected country has no data in the new years: back to the overview
     if (state.focus && !selectable(state.focus)) setFocus(null);
     cancelAnimationFrame(frame);
     frame = requestAnimationFrame(render);   // one redraw per frame while dragging
   }
-  const slider = createYearRange($('years'), {
+  createYearRange($('years'), {
     years: d3.range(FIRST_YEAR, LAST_YEAR + 1), from: state.from, to: state.to, onChange: setYears,
   });
-  markPreset(state.from, state.to);
 
   // names in the side lists select that country
   document.querySelector('.side').addEventListener('click', e => {

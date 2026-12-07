@@ -13,9 +13,9 @@
 //
 // The bars can also be split by time period instead of kind of vote (PERIODS): then every vote in
 // the period counts, whoever cast it, with the total points a country gave (jury and televote
-// together from 2016). The periods follow the preset buttons on the blocs page and the big changes
-// in the voting system: the early jury systems up to 1974, the 12-point system 1975-2003, semi-finals
-// and many new countries 2004-2015, and the split jury/televote vote from 2016.
+// together from 2016). The periods follow the big changes in the voting system: the early jury
+// systems up to 1974, the 12-point system 1975-2003, semi-finals and many new countries
+// 2004-2015, and the split jury/televote vote from 2016.
 //
 // A bar per bloc and kind of vote (or period): the votes a member gave to another member of the same bloc.
 // "other" collects every other vote: between two blocs, or from or to a country in no bloc.

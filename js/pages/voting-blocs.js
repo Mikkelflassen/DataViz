@@ -8,7 +8,7 @@ import { startPage, onThemeChange } from '../shared/page.js';
 import { loadCountries, loadVotes, signed, yearsLabel, FIRST_YEAR, LAST_YEAR } from '../shared/data.js';
 import { createEuropeMap } from '../shared/europe-map.js';
 import { createFavoritismScale, drawFavoritismLegend } from '../shared/favoritism-scale.js';
-import { createYearRange, wirePresets } from '../shared/year-range.js';
+import { createYearRange } from '../shared/year-range.js';
 import { createTooltip } from '../shared/tooltip.js';
 import { analyseVotes, countryBorders as bordersOf, describeBlocs as findBlocs, loadBlocSettings, saveBlocSettings } from '../analysis/blocs.js';
 
@@ -191,18 +191,15 @@ startPage(async () => {
     render({ reanalyse: false });   // same tree, read at another threshold
   });
 
-  const markPreset = wirePresets($('presets'), (from, to) => { slider.set(from, to); setYears(from, to); });
   let frame = 0;
   function setYears(from, to) {
     state.from = from;
     state.to = to;
     $('years-value').textContent = yearsLabel(from, to);
-    markPreset(from, to);
     cancelAnimationFrame(frame);
     frame = requestAnimationFrame(() => render());
   }
-  const slider = createYearRange($('years'), { years: d3.range(FIRST_YEAR, LAST_YEAR + 1), from: state.from, to: state.to, minSteps: 7, onChange: setYears });
-  markPreset(state.from, state.to);
+  createYearRange($('years'), { years: d3.range(FIRST_YEAR, LAST_YEAR + 1), from: state.from, to: state.to, minSteps: 7, onChange: setYears });
   $('years-value').textContent = yearsLabel(state.from, state.to);
 
   const legend = () => drawFavoritismLegend(d3.select('#legend'), colour);
