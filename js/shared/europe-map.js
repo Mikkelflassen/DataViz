@@ -106,10 +106,13 @@ export function createEuropeMap(svg, topology, handlers = {}) {
   const boxX = 18, boxY = 190;
   const boxes = svg.append('g');
   boxes.append('text').attr('class', 'map-note').attr('x', boxX).attr('y', boxY - 8).text('historical');
-  const past = boxes.selectAll('g').data(['yu', 'cs']).join('g')
-    .attr('transform', (id, i) => `translate(${boxX + i * 66},${boxY})`);
-  past.append('rect').attr('class', 'country boxed').attr('data-c', id => id).attr('width', 58).attr('height', 50).attr('rx', 5).call(listen);
-  past.each((id, i) => { position[id] = [boxX + i * 66 + 29, boxY + 25]; });
+  // Positioned with x/y on the rect itself, not a transform on a parent group: the hover
+  // outline is a copy of the element alone and would otherwise land in the top-left corner.
+  boxes.selectAll('rect.boxed').data(['yu', 'cs']).join('rect')
+    .attr('class', 'country boxed').attr('data-c', id => id)
+    .attr('x', (id, i) => boxX + i * 66).attr('y', boxY).attr('width', 58).attr('height', 50).attr('rx', 5)
+    .each((id, i) => { position[id] = [boxX + i * 66 + 29, boxY + 25]; })
+    .call(listen);
 
   const auX = boxX, auY = boxY + 178, auW = 150, auH = 128;   // in the sea between Ireland and Spain
   boxes.append('text').attr('class', 'map-note').attr('x', auX).attr('y', auY - 8).text('Australia, since 2015');
@@ -122,6 +125,7 @@ export function createEuropeMap(svg, topology, handlers = {}) {
   const labelled = [...Object.keys(labelSize), 'yu', 'cs', 'au'];
   const labels = svg.append('g').attr('class', 'map-labels').selectAll('text').data(labelled).join('text')
     .attr('data-label', id => id).attr('text-anchor', 'middle')
+    .classed('boxed-label', id => id === 'yu' || id === 'cs')
     .attr('font-size', id => labelSize[id] ?? 10.5)
     .attr('x', id => position[id][0]).attr('y', id => position[id][1] + 4)
     .text(id => id.toUpperCase());

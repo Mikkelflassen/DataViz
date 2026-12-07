@@ -88,12 +88,38 @@ startPage(async () => {
   // Short tooltips: average, total points, finals.
   const tipLines = (title, avg, points, finals) => `<b>${title}</b><br>` +
     `<span class="m">Average ${signed(avg)}</span><br><span class="m">Total points ${thousands(points)}</span><br><span class="m">Finals ${finals}</span>`;
+  // Only the historical boxes can be hovered without data (see europe-map.css); the
+  // tooltip then says why the box is empty.
+  const noDataTip = (title, why) => `<b>${title}</b><br><span class="m">${why}</span>`;
+  const finalsWord = n => `${n} final${n === 1 ? '' : 's'}`;
   function countryTip(id) {
-    if (!state.focus) { const t = scoreFor(id); return t ? tipLines(nameOf(id), t.score, t.points, t.finals) : ''; }
+    const years = yearsLabel(state.from, state.to);
+    if (!state.focus) {
+      const t = scoreFor(id);
+      if (t) return tipLines(nameOf(id), t.score, t.points, t.finals);
+      const all = totalFor(id);
+      return noDataTip(nameOf(id), all ? `Only ${finalsWord(all.finals)} in ${years}, too few for an average` : `No finals in ${years}`);
+    }
     if (id === state.focus) return `<b>${nameOf(id)}</b><br><span class="m">Selected</span>`;
     const [giver, receiver] = pairFor(id);
     const v = valueFor(id);
-    return v ? tipLines(`${nameOf(giver)} → ${nameOf(receiver)}`, v.fav, v.points, v.finals) : '';
+    if (v) return tipLines(`${nameOf(giver)} → ${nameOf(receiver)}`, v.fav, v.points, v.finals);
+    const shared = sharedFinals(giver, receiver);
+    return noDataTip(`${nameOf(giver)} → ${nameOf(receiver)}`,
+      !totals().present.has(id) ? `No finals in ${years}`
+        : shared ? `Only ${finalsWord(shared)} together in ${years}, too few for an average`
+          : `No finals together in ${years}`);
+  }
+  // Finals in the selected years where the giver could vote for the receiver (the vote data
+  // has a row per giver and receiver in every final, 0 points included).
+  const sharedCache = new Map();
+  function sharedFinals(giver, receiver) {
+    const key = `${state.from}-${state.to}-${giver}>${receiver}`;
+    if (!sharedCache.has(key)) {
+      sharedCache.set(key, new Set(votes.filter(v => v.giver === giver && v.receiver === receiver
+        && v.year >= state.from && v.year <= state.to).map(v => v.year)).size);
+    }
+    return sharedCache.get(key);
   }
 
   const map = createEuropeMap(d3.select('#map'), topology, {
@@ -101,7 +127,8 @@ startPage(async () => {
     move: (e, id) => { const html = countryTip(id); if (html) tooltip.show(e, html); else tooltip.hide(); },
     leave: () => { highlightCountry(null); tooltip.hide(); },
     // clicking the selected country again goes back to the total points
-    click: (e, id) => setFocus(id === state.focus ? null : id),
+    // (a country without enough finals can't be picked)
+    click: (e, id) => { if (id === state.focus) setFocus(null); else if (selectable(id)) setFocus(id); },
   });
 
   // ---------- strongest bonds
