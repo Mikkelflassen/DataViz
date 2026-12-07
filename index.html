@@ -78,11 +78,11 @@
             <button type="button" data-value="all" aria-pressed="true">All of Europe</button>
             <button type="button" data-value="focus" id="bond-scope-focus" aria-pressed="false">With Cyprus</button>
           </div>
-          <label class="bond-count">Show <select id="bonds">
-            <option>5</option><option selected>6</option><option>8</option><option>10</option><option>15</option>
-          </select></label>
         </div>
-        <svg id="bond-chart" role="group" aria-label="The strongest mutual pairs: what each country gives the other"></svg>
+        <div class="bond-axis"><svg id="bond-axis" aria-hidden="true"></svg></div>
+        <div class="bond-scroll" tabindex="0" aria-label="The 15 strongest pairs, scrollable">
+          <svg id="bond-chart" role="group" aria-label="The strongest mutual pairs: what each country gives the other"></svg>
+        </div>
       </div>
     </aside>
   </section>

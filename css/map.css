@@ -23,9 +23,30 @@
 .bond-controls .seg button { font-size: 12px; padding: 5px 8px; white-space: nowrap; }
 .bond-controls .seg button:first-child { flex: none; }
 #bond-scope-focus { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
-.bond-count { flex: none; font-size: 12px; color: var(--fg-2); display: inline-flex; gap: 5px; align-items: center; }
-.bond-count select { min-width: 0; padding: 3px 4px; font-size: 12px; }
-#bond-chart { overflow: visible; }
+/* 15 pairs in a list that scrolls under a fixed scale. On wide screens the side column takes
+   exactly the map card's height, so the pairs card ends level with it (as the blocs list does on
+   the voting blocs page); the axis reserves the same scrollbar gutter so the two line up. */
+.bond-axis, .bond-scroll { scrollbar-gutter: stable; padding-inline-end: 12px; }
+.bond-axis { overflow-y: hidden; margin-bottom: -8px; }
+.bond-axis svg, .bond-scroll svg { display: block; width: 100%; overflow: visible; }
+.bond-axis .grid-line { stroke: var(--line); }
+.bond-scroll {
+  --pairs-scroll-track: color-mix(in srgb, var(--fg) 4%, var(--surface));
+  --pairs-scroll-thumb: color-mix(in srgb, var(--fg) 18%, var(--surface));
+  overflow-x: hidden; overflow-y: scroll; max-height: 460px; min-height: 0;
+}
+.bond-scroll::-webkit-scrollbar, .bond-axis::-webkit-scrollbar { width: 6px; }
+.bond-scroll::-webkit-scrollbar-track { background: var(--pairs-scroll-track); border-radius: 6px; }
+.bond-scroll::-webkit-scrollbar-thumb { background: var(--pairs-scroll-thumb); border-radius: 6px; }
+@supports not selector(::-webkit-scrollbar) {
+  .bond-axis { scrollbar-width: thin; }
+  .bond-scroll { scrollbar-width: thin; scrollbar-color: var(--pairs-scroll-thumb) var(--pairs-scroll-track); }
+}
+@media (width > 920px) {   /* two columns (site.css) */
+  .panel > .side { contain: size; align-self: stretch; grid-template-rows: auto minmax(0, 1fr); }
+  #bond-card { min-height: 0; grid-template-rows: auto auto auto minmax(0, 1fr); }
+  .bond-scroll { max-height: none; }
+}
 #bond-chart .grid line { stroke: var(--line); stroke-dasharray: 2 3; }
 .pair { cursor: pointer; outline: none; }
 .pair .row-bg { fill: transparent; }
