@@ -18,6 +18,111 @@ const MICRO_R = 8;   // big enough to read the colour
 // Every country drawn as a shape gets its code; small ones in a smaller font.
 const BIG_ENOUGH = 2200;   // px² on the 960-wide drawing
 
+// ---------- fitting the codes inside their countries
+//
+// A code must sit inside its own country without touching a border. For each label we test
+// where its text box fits completely inside the country's shape (SVG isPointInFill on points
+// all over the box), take the roomiest spot closest to the preferred position, and only make
+// the text smaller if nothing fits. A country too small for even the smallest size gets its
+// code in the sea right next to it, where it overlaps no other country.
+
+const MIN_LABEL_SIZE = 7;
+const CAP_HEIGHT = 0.72;   // capital letters, as a share of the font size
+const placements = new Map();   // id|text|size -> {x, y, size}; the shapes never change
+
+// The micro-state dots sit on top of other countries (San Marino inside Italy); codes keep clear.
+let dots = [];
+const onDot = point => dots.some(([cx, cy]) => (point.x - cx) ** 2 + (point.y - cy) ** 2 < (MICRO_R + 1.5) ** 2);
+
+// Corners and centre first: most spots that don't fit fail on one of those.
+const quick = (x, y, w, h) => [[x, y], [x + w, y], [x, y + h], [x + w, y + h], [x + w / 2, y + h / 2]];
+
+function boxInside(shape, x, y, w, h) {
+  const point = new DOMPoint();
+  for ([point.x, point.y] of quick(x, y, w, h)) if (!shape.isPointInFill(point) || onDot(point)) return false;
+  const nx = Math.max(2, Math.ceil(w / 1.5)), ny = Math.max(2, Math.ceil(h / 1.5));
+  for (let i = 0; i <= nx; i++) {
+    for (let j = 0; j <= ny; j++) {
+      point.x = x + (w * i) / nx;
+      point.y = y + (h * j) / ny;
+      if (!shape.isPointInFill(point) || onDot(point)) return false;
+    }
+  }
+  return true;
+}
+
+function boxInSea(blockers, x, y, w, h) {
+  if (x < 4 || y < 4 || x + w > MAP_WIDTH - 4 || y + h > MAP_HEIGHT - 4) return false;
+  const point = new DOMPoint();
+  for ([point.x, point.y] of quick(x, y, w, h)) if (onDot(point) || blockers.some(b => b.isPointInFill(point))) return false;
+  const nx = Math.max(2, Math.ceil(w / 1.5)), ny = Math.max(2, Math.ceil(h / 1.5));
+  for (let i = 0; i <= nx; i++) {
+    for (let j = 0; j <= ny; j++) {
+      point.x = x + (w * i) / nx;
+      point.y = y + (h * j) / ny;
+      if (onDot(point) || blockers.some(b => b.isPointInFill(point))) return false;
+    }
+  }
+  return true;
+}
+
+/** Best centre for a w×h box: where fits() holds with the most room, nearest the anchor. */
+function findSpot(fits, area, ax, ay, w, h) {
+  const step = Math.max(1, Math.min(area.width, area.height) / 30);
+  // candidate centres, nearest the anchor first, so the first one that fits is the answer
+  const candidates = [[ax, ay]];
+  for (let cx = area.x; cx <= area.x + area.width; cx += step) {
+    for (let cy = area.y; cy <= area.y + area.height; cy += step) candidates.push([cx, cy]);
+  }
+  candidates.sort((a, b) => ((a[0] - ax) ** 2 + (a[1] - ay) ** 2) - ((b[0] - ax) ** 2 + (b[1] - ay) ** 2));
+  for (const pad of [2.5, 1.5, 0.5]) {
+    const found = candidates.find(([cx, cy]) => fits(cx - w / 2 - pad, cy - h / 2 - pad, w + 2 * pad, h + 2 * pad));
+    if (found) return found;
+  }
+  return null;
+}
+
+function placeLabel(text, shape, blockers, minSize) {
+  const ax = +text.dataset.ax, ay = +text.dataset.ay, largest = +text.dataset.size;
+  const measure = size => {
+    text.setAttribute('font-size', size);
+    return [text.getBBox().width, size * CAP_HEIGHT];
+  };
+  const area = shape.getBBox();
+  for (let size = largest; size >= minSize; size -= 0.5) {
+    const [w, h] = measure(size);
+    const spot = findSpot((x, y, bw, bh) => boxInside(shape, x, y, bw, bh), area, ax, ay, w, h);
+    if (spot) return { x: spot[0], y: spot[1] + h / 2, size };
+  }
+  // Too small for any size: put the code in the sea beside the country.
+  const size = Math.max(minSize, Math.min(largest, 9));
+  const [w, h] = measure(size);
+  const around = { x: area.x - 30, y: area.y - 30, width: area.width + 60, height: area.height + 60 };
+  const near = blockers.filter(b => {   // only the countries that reach into the search area
+    const r = b.getBBox();
+    return r.x < around.x + around.width + 10 && r.x + r.width > around.x - 10 && r.y < around.y + around.height + 10 && r.y + r.height > around.y - 10;
+  });
+  const spot = findSpot((x, y, bw, bh) => boxInSea(near, x, y, bw, bh), around, ax, ay, w, h);
+  return spot ? { x: spot[0], y: spot[1] + h / 2, size } : { x: ax, y: ay + h / 2, size: minSize };
+}
+
+function fitLabels(labels, svg, root, minSize) {
+  const shapes = new Map();
+  svg.selectAll('path.country[data-c]').each(function () { shapes.set(this.dataset.c, this); });
+  const blockers = root.selectAll('path').nodes();
+  dots = root.selectAll('circle.micro').nodes().map(c => [+c.getAttribute('cx'), +c.getAttribute('cy')]);
+  labels.each(function (id) {
+    const shape = shapes.get(id);
+    if (!shape || !this.textContent) return;   // e.g. the Yugoslavia box: the code is centred on it
+    const key = `${id}|${this.textContent}|${this.dataset.size}|${minSize}`;
+    if (!placements.has(key)) placements.set(key, placeLabel(this, shape, blockers, minSize));
+    const { x, y, size } = placements.get(key);
+    this.setAttribute('x', x);
+    this.setAttribute('y', y);
+    this.setAttribute('font-size', size);
+  });
+}
+
 /**
  * @param svg      d3 selection of an empty <svg>
  * @param topology data/europe.topo.json
@@ -148,9 +253,15 @@ export function createEuropeMap(svg, topology, handlers = {}) {
     .attr('data-label', id => id).attr('text-anchor', 'middle')
     .attr('font-size', id => labelSize[id] ?? 10.5)
     .attr('x', id => position[id][0]).attr('y', id => position[id][1] + 4)
+    .each(function (id) {   // where the label would like to be, and its largest size
+      this.dataset.ax = position[id][0];
+      this.dataset.ay = position[id][1];
+      this.dataset.size = labelSize[id] ?? 10.5;
+    })
     .text(id => id.toUpperCase());
 
   const countries = svg.selectAll('[data-c]');
+  fitLabels(labels, svg, root, MIN_LABEL_SIZE);
   const outlines = svg.append('g').attr('class', 'map-outlines');
   const overlay = svg.append('g').attr('class', 'map-overlay');
 
@@ -169,11 +280,8 @@ export function createEuropeMap(svg, topology, handlers = {}) {
     /** Replace the two-letter codes with other text, e.g. a group letter. text(id) may return ''. */
     relabel(text, fontSize) {
       labels.text(id => text(id));
-      if (fontSize) labels.attr('font-size', fontSize);
-    },
-    /** Push some labels down so a line can start at the centre of the country. */
-    lowerLabels(ids) {
-      labels.attr('y', id => position[id][1] + (ids.has(id) ? 16 : 4));
+      if (fontSize) labels.attr('font-size', fontSize).each(function () { this.dataset.size = fontSize; });
+      fitLabels(labels, svg, root, fontSize ? Math.round(fontSize / 2) : MIN_LABEL_SIZE);
     },
     /** Outline a set of countries, or pass null to clear. */
     outline(ids) {
