@@ -136,7 +136,7 @@ Not every bloc was in the contest in every period: many of its countries only jo
 
 Colours: the Okabe–Ito palette (Okabe and Ito, "Color Universal Design"), the most widely recommended colour-blind-safe palette, used as given without tints and the same in light and dark mode: sky blue and blue for the juries, orange and vermillion for the televote. Checked with a palette validator under simulated protanopia, deuteranopia and tritanopia (light mode: all checks pass; the two lighter colours have under 3:1 contrast with white). Nothing depends on colour alone: the order of the four bars is the same in every group, and the bars carry no value labels, the grid gives the values.
 
-The bar layout follows lecture 3's rules for bar charts: the y axis always starts at zero; the four bars in a group touch, as in the lecture's grouped column chart, with a hairline between them; the gap between groups is 75% of a bar's width (the lecture's 50–75%); and no bar is wider than a tenth of the longest bar (aspect ratio of at least 10:1, Few, "Bar widths"), so with few groups the chart gets narrower and is centred instead of getting wider bars.
+The bar layout follows lecture 3's rules for bar charts: the y axis always starts at zero; the four bars in a group touch, as in the lecture's grouped column chart, with a hairline between them; the gap between groups is 75% of a bar's width (the lecture's 50–75%); and the groups always fill the chart's full width, so the bloc and region views look the same.
 
 
 

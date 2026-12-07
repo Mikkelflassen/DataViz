@@ -12,8 +12,8 @@
 //  - the full y axis, from zero;
 //  - the bars in a group touch (as in the lecture's grouped column chart), and the gap between
 //    groups is 75% of a bar's width (the lecture's 50-75%);
-//  - bars are never wider than a tenth of the longest bar (aspect ratio of at least 10:1), so with
-//    few groups the chart is narrower and centred rather than wider bars;
+//  - the groups always fill the full width of the chart, whatever the number of groups, so every
+//    view looks the same;
 //  - no numbers on the bars: the grid gives the values.
 //
 // Colours of the bars: the Okabe-Ito colour-blind-safe palette, used as given (no tints), the same
@@ -25,7 +25,6 @@
 import { KINDS } from '../analysis/bloc-bias.js';   // the default split; PERIODS is the other
 
 const GAP = 0.75;      // gap between groups, as a share of one bar's width (lecture 3: 50-75%)
-const RATIO = 10;      // the longest bar is at least this many bar widths long (lecture 3: >= 10:1)
 
 /**
  * @param bars    analysis/bloc-bias.js blocBars()
@@ -51,15 +50,13 @@ export function renderBlocBias(svgNode, tooltip, { bars, blocs, nameOf, mode = '
 
   const all = groups.flatMap(g => g.bars.filter(known).flatMap(b => [b.lo, b.hi]));
   const y = d3.scaleLinear(d3.extent([...all, 0]), [H - M.bottom, M.top]).nice();
-  const longest = d3.max(groups.flatMap(g => g.bars.filter(known)), b => Math.abs(y(b.est) - y(0))) || 0;
 
-  // bar width: as wide as fits, but at most a tenth of the longest bar
+  // bar width: the groups fill the chart's width
   const K = kinds.length, G = groups.length;
   const units = G * K + (G + 1) * GAP;   // in bar widths: the bars, a gap between groups and a gap at each end
   const plotW = W - M.left - M.right;
-  const bw = Math.min(plotW / units, longest ? longest / RATIO : Infinity);
-  const used = units * bw;
-  const left = M.left + (plotW - used) / 2, right = left + used;
+  const bw = plotW / units;
+  const left = M.left, right = W - M.right;
   const groupX = i => left + bw * (GAP + i * (K + GAP));
   const groupW = K * bw;
 
