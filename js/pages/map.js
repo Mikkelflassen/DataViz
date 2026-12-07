@@ -158,6 +158,7 @@ startPage(async () => {
   const CHART_WIDTH = 320, ROW = 44, TOP = 44;
   const samePair = (x, y) => x && y && x.a === y.a && x.b === y.b;
   let shownBonds = [];
+  let rowPitch = ROW;   // distance between rows; fitPairsToMap() stretches it for six pairs
 
   // one pair in focus: outlined on the map with everything else dimmed, and its row picked out
   function highlightPair(pair) {
@@ -191,7 +192,7 @@ startPage(async () => {
     const mid = CHART_WIDTH / 2, half = mid - 34;   // room for the value at the end of the longest bar
     const max = Math.max(5, d3.max(bonds, d => Math.max(d.ab, d.ba)));
     const length = d3.scaleLinear([0, max], [0, half]).nice();
-    const height = TOP + bonds.length * ROW + 4;
+    const height = TOP + (bonds.length - 1) * rowPitch + ROW + 4;
     svg.attr('viewBox', `0 0 ${CHART_WIDTH} ${height}`);
 
     // scale: faint lines every few points on both sides, numbers along the top
@@ -210,7 +211,7 @@ startPage(async () => {
       `<span class="m">${nameOf(d.a)} gives ${signed(d.ab)}</span><br><span class="m">${nameOf(d.b)} gives ${signed(d.ba)}</span>`;
 
     const rows = svg.append('g').selectAll('g').data(bonds).join('g')
-      .attr('class', 'pair').attr('transform', (d, i) => `translate(0,${TOP + i * ROW})`)
+      .attr('class', 'pair').attr('transform', (d, i) => `translate(0,${TOP + i * rowPitch})`)
       .attr('tabindex', 0).attr('role', 'button')
       .attr('aria-label', (d, i) => `${i + 1}. ${nameOf(d.a)} gives ${signed(d.ab)}, ${nameOf(d.b)} gives ${signed(d.ba)}`)
       .on('mouseenter focus', (e, d) => highlightPair(d))
@@ -246,6 +247,30 @@ startPage(async () => {
     rows.append('line').attr('class', 'mid-line').attr('x1', mid).attr('x2', mid).attr('y1', barY - 2).attr('y2', barY + barH + 2);
   }
 
+  // With six pairs (the default) the rows are spaced so the pairs card ends exactly level with
+  // the bottom of the map card. Measured, not guessed: the map's height follows the window width
+  // and the lists above follow the data. More or fewer pairs keep the normal spacing.
+  const stage = document.querySelector('.panel .stage');
+  function fitPairsToMap() {
+    let pitch = ROW;
+    const twoColumns = getComputedStyle(stage.parentElement).gridTemplateColumns.split(' ').length > 1;
+    if (twoColumns && shownBonds.length === 6 && state.bonds === 6 && !$('bond-card').hidden) {
+      const chartScale = $('bond-chart').getBoundingClientRect().width / CHART_WIDTH;   // px per chart unit
+      const gap = stage.getBoundingClientRect().bottom - $('bond-card').getBoundingClientRect().bottom;
+      pitch = rowPitch + gap / chartScale / (shownBonds.length - 1);
+      // Rows can come closer until they would touch (a narrow window, where the map is short)
+      // and spread to 1.6 times the normal spacing; beyond that they keep the nearest limit.
+      pitch = Math.min(Math.max(pitch, ROW - 4), ROW * 1.6);
+    }
+    if (Math.abs(pitch - rowPitch) > 1e-4) {
+      rowPitch = pitch;
+      renderBonds(shownBonds);
+    }
+  }
+  // the map card or the lists above changing size (window width, fonts, another country)
+  new ResizeObserver(() => fitPairsToMap()).observe(stage);
+  new ResizeObserver(() => fitPairsToMap()).observe(document.querySelector('.side .card'));
+
   // ---------- everything that follows the state
 
   function render() {
@@ -254,7 +279,7 @@ startPage(async () => {
     const bonds = state.bonds ? strongestBonds() : [];
     const years = yearsLabel(state.from, state.to);
     // No data: in no final in these years, or too few finals (with the selected country) for
-    // an average. Grey countries can clear a selection, but cannot become the selected country.
+    // an average. Grey countries that took part in these years can still be selected.
     const noData = focus ? id => id !== focus && !valueFor(id) : id => !scoreFor(id);
     const absentFill = 'var(--land)', absentInk = 'transparent';
     map.markAbsent(noData, id => id !== focus && selectable(id));
@@ -274,8 +299,8 @@ startPage(async () => {
       const ranked = countries.filter(c => scoreFor(c.id)).map(c => ({ id: c.id, t: scoreFor(c.id) }))
         .sort((a, b) => d3.descending(a.t.score, b.t.score));
       const fill = d => colour(d.t.score), ink = d => colour.ink(d.t.score), text = d => signed(d.t.score);
-      fillList('#top', ranked.slice(0, 5), fill, ink, text);
-      fillList('#low', ranked.slice(Math.max(5, ranked.length - 3)).reverse(), fill, ink, text);
+      fillList('#top', ranked.slice(0, 5), fill, ink, text, 5);
+      fillList('#low', ranked.slice(Math.max(5, ranked.length - 3)).reverse(), fill, ink, text, 3);
     } else {
       // ---------- one country: favoritism toward it or from it
       const name = nameOf(focus);
@@ -290,8 +315,8 @@ startPage(async () => {
       const ranked = countries.map(c => ({ id: c.id, value: valueFor(c.id) })).filter(d => d.value)
         .sort((a, b) => d3.descending(a.value.fav, b.value.fav));
       const fill = d => colour(d.value.fav), ink = d => colour.ink(d.value.fav), text = d => signed(d.value.fav);
-      fillList('#top', ranked.slice(0, 5), fill, ink, text);
-      fillList('#low', ranked.slice(Math.max(5, ranked.length - 3)).reverse(), fill, ink, text);
+      fillList('#top', ranked.slice(0, 5), fill, ink, text, 5);
+      fillList('#low', ranked.slice(Math.max(5, ranked.length - 3)).reverse(), fill, ink, text, 3);
     }
 
     $('key-selected').hidden = !focus;
@@ -308,14 +333,19 @@ startPage(async () => {
     drawLegend();
 
     renderBonds(bonds);
+    fitPairsToMap();
   }
 
-  function fillList(id, rows, fill, ink, text) {
-    d3.select(id).selectAll('li').data(rows.length ? rows : [null]).join('li')
-      .html(d => (d
+  // Always `size` rows (5 highest, 3 lowest): rows without a country are kept as invisible
+  // place-holders, so the card has the same height whatever is selected (see fitPairsToMap).
+  function fillList(id, rows, fill, ink, text, size) {
+    const slots = d3.range(size).map(i => rows[i] ?? (i === 0 ? 'empty' : 'blank'));
+    d3.select(id).selectAll('li').data(slots).join('li')
+      .classed('placeholder', d => d === 'blank')
+      .html(d => (typeof d === 'object'
         ? `<button type="button" data-id="${d.id}">${nameOf(d.id)}</button>` +
           `<span class="pill" style="background:${fill(d)};color:${ink(d)}">${text(d)}</span>`
-        : '<span class="empty">No data</span><span></span>'));
+        : `<span class="empty">${d === 'empty' ? 'No data' : '&nbsp;'}</span><span class="pill">&nbsp;</span>`));
   }
 
   function setFocus(id) {

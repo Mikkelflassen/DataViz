@@ -40,3 +40,6 @@
 #bond-chart.has-focus .pair:not(.is-on) { opacity: .3; }
 /* "Given" needs a selected country */
 .seg button:disabled { color: var(--line-strong); background: var(--surface); cursor: not-allowed; }
+/* the side lists always keep room for 5 + 3 rows, so the card height doesn't change */
+.rank li.placeholder { visibility: hidden; }
+.rank .empty + .pill { background: none; }
