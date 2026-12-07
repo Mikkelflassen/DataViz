@@ -68,6 +68,10 @@ startPage(async () => {
     .attr('offset', d => d[0]).attr('stop-color', d => `var(--${d[1]})`).attr('stop-opacity', d => d[2]);
   const layer = Object.fromEntries(['back', 'grid', 'cutoff', 'diagonal', 'leaders', 'dots', 'labels'].map(name => [name, scatter.append('g').attr('class', name)]));
   layer.labels.attr('pointer-events', 'none');
+  // The dashed cut-off lines stop where a name sits, so they never run through a name. A mask cuts
+  // the gap; nothing is painted over the plot, so there is no visible box around the name.
+  const cutoffMask = scatter.select('defs').append('mask').attr('id', 'cutoff-mask').attr('maskUnits', 'userSpaceOnUse');
+  layer.cutoff.attr('mask', 'url(#cutoff-mask)');
   layer.leaders.attr('pointer-events', 'none');
   const xTitle = scatter.append('text').attr('class', 'axis-title').attr('text-anchor', 'middle').text('Mean jury points');
   const yTitle = scatter.append('text').attr('class', 'axis-title').attr('text-anchor', 'middle').text('Mean televote points');
@@ -232,6 +236,12 @@ startPage(async () => {
       .attr('fill', 'var(--fg)')
       .text(p => p.text);
     styleDots();
+    const GAP = 3;   // px of empty line around each name
+    cutoffMask.selectAll('rect').data([null, ...placed]).join('rect')
+      .attr('x', p => (p ? p.spot.box.x0 - GAP : 0)).attr('y', p => (p ? p.spot.box.y0 - GAP : 0))
+      .attr('width', p => (p ? p.spot.box.x1 - p.spot.box.x0 + 2 * GAP : SIZE))
+      .attr('height', p => (p ? p.spot.box.y1 - p.spot.box.y0 + 2 * GAP : SIZE))
+      .attr('fill', p => (p ? 'black' : 'white'));
     // names appear once the dots have arrived
     d3.selectAll([layer.labels.node(), layer.leaders.node()]).interrupt().attr('opacity', 0).transition().delay(300).duration(150).attr('opacity', 1);
   }
