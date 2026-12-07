@@ -58,13 +58,42 @@ export const pairKey = (giver, receiver) => `${giver}>${receiver}`;
  * @returns {Map<string, {fav: number, finals: number, points: number}>}
  */
 export function pairAverages(votes, fromYear, toYear, minShared = minSharedFinals(fromYear, toYear)) {
-  const rolled = d3.rollup(
-    votes.filter(v => v.year >= fromYear && v.year <= toYear),
-    rows => ({ fav: d3.mean(rows, r => r.fav), finals: rows.length, points: d3.sum(rows, r => r.points) }),
-    v => pairKey(v.giver, v.receiver),
-  );
-  for (const [key, pair] of rolled) if (pair.finals < minShared) rolled.delete(key);
-  return rolled;
+  // Every slider step asks for a new year range, so the votes are grouped by pair once and each
+  // range only sums the rows of each pair. Rows are summed in file order and pairs come out in
+  // the order they first appear, so the numbers are exactly those of grouping the votes afresh.
+  const found = [];
+  for (const { key, rows, at } of groupByPair(votes)) {
+    let finals = 0, favSum = 0, points = 0, first = -1;
+    for (let i = 0; i < rows.length; i++) {
+      const r = rows[i];
+      if (r.year < fromYear || r.year > toYear) continue;
+      if (first < 0) first = at[i];
+      finals++;
+      favSum += r.fav;
+      points += r.points;
+    }
+    if (finals >= minShared) found.push({ first, key, pair: { fav: favSum / finals, finals, points } });
+  }
+  found.sort((a, b) => a.first - b.first);
+  return new Map(found.map(({ key, pair }) => [key, pair]));
+}
+
+const grouped = new WeakMap();   // votes array -> [{key, rows, at}], rows in file order, at = their row numbers
+function groupByPair(votes) {
+  let groups = grouped.get(votes);
+  if (!groups) {
+    const byKey = new Map();
+    votes.forEach((v, i) => {
+      const key = pairKey(v.giver, v.receiver);
+      let group = byKey.get(key);
+      if (!group) byKey.set(key, group = { key, rows: [], at: [] });
+      group.rows.push(v);
+      group.at.push(i);
+    });
+    groups = [...byKey.values()];
+    grouped.set(votes, groups);
+  }
+  return groups;
 }
 
 export const signed = d3.format('+.1f');

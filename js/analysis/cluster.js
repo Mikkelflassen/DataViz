@@ -13,25 +13,47 @@
  * @returns {{order: string[], strongGroups: (threshold: number) => string[][]}}
  */
 export function clusterBySimilarity(ids, similarity) {
-  // similarity between two groups = mean over all known member pairs
-  const between = (groupA, groupB) => {
+  // The similarities are looked up hundreds of thousands of times while merging, so they are
+  // worked out once into a table by position (NaN = unknown). Same numbers, same order of
+  // addition and the same tie-breaking as asking similarity() each time, only faster.
+  const n = ids.length;
+  const pos = new Map(ids.map((id, i) => [id, i]));
+  const table = new Float64Array(n * n).fill(NaN);
+  for (let i = 0; i < n; i++) {
+    for (let j = 0; j < n; j++) {
+      const s = similarity(ids[i], ids[j]);
+      if (s != null) table[i * n + j] = s;
+    }
+  }
+  const sim = (a, b) => table[pos.get(a) * n + pos.get(b)];
+
+  // similarity between two groups = mean over all known member pairs (members as positions)
+  const betweenAt = (groupA, groupB) => {
     let sum = 0, count = 0;
-    for (const a of groupA) for (const b of groupB) {
-      const s = similarity(a, b);
-      if (s != null) { sum += s; count++; }
+    for (const a of groupA) {
+      const row = a * n;
+      for (const b of groupB) {
+        const s = table[row + b];
+        if (s === s) { sum += s; count++; }   // s === s: not NaN, i.e. known
+      }
     }
     return count ? sum / count : -Infinity;
   };
-  const endsMatch = (a, b) => similarity(a, b) ?? -Infinity;
+  const toPositions = group => group.map(id => pos.get(id));
+  const between = (groupA, groupB) => betweenAt(toPositions(groupA), toPositions(groupB));
+  const endsMatch = (a, b) => {
+    const s = sim(a, b);
+    return s === s ? s : -Infinity;
+  };
 
   // a node of the tree: its members in display order, the score of the merge that made it, and its two halves
-  let nodes = ids.map(id => ({ members: [id], score: Infinity, halves: [] }));
+  let nodes = ids.map((id, i) => ({ members: [id], at: [i], score: Infinity, halves: [] }));
 
   while (nodes.length > 1) {
     let best = { score: -Infinity, i: 0, j: 1 };
     for (let i = 0; i < nodes.length; i++) {
       for (let j = i + 1; j < nodes.length; j++) {
-        const score = between(nodes[i].members, nodes[j].members);
+        const score = betweenAt(nodes[i].at, nodes[j].at);
         if (score > best.score) best = { score, i, j };
       }
     }
@@ -43,7 +65,8 @@ export function clusterBySimilarity(ids, similarity) {
       [a.members, b.members], [a.members, flipped(b.members)], [flipped(a.members), b.members], [flipped(a.members), flipped(b.members)],
     ];
     const [left, right] = options.reduce((x, y) => (endsMatch(y[0].at(-1), y[1][0]) > endsMatch(x[0].at(-1), x[1][0]) ? y : x));
-    const merged = { members: [...left, ...right], score: best.score, halves: [a, b] };
+    const members = [...left, ...right];
+    const merged = { members, at: toPositions(members), score: best.score, halves: [a, b] };
     nodes = [...nodes.filter((node, index) => index !== best.i && index !== best.j), merged];
   }
 

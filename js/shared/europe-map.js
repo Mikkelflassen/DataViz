@@ -21,10 +21,16 @@ const BIG_ENOUGH = 2200;   // px² on the 960-wide drawing
 // ---------- fitting the codes inside their countries
 //
 // A code must sit inside its own country without touching a border. For each label we test
-// where its text box fits completely inside the country's shape (SVG isPointInFill on points
-// all over the box), take the roomiest spot closest to the preferred position, and only make
-// the text smaller if nothing fits. A country by open water that is too small for its code
-// (Cyprus) gets it at full size in the sea right next to it, where it overlaps no other country.
+// where its text box fits completely inside the country's shape (points all over the box),
+// take the roomiest spot closest to the preferred position, and only make the text smaller if
+// nothing fits. A country by open water that is too small for its code (Cyprus) gets it at full
+// size in the sea right next to it, where it overlaps no other country.
+//
+// Speed: the point tests run hundreds of thousands of times. Asking the SVG engine each time
+// (isPointInFill) took about two seconds per page load. Instead every land shape is drawn once
+// into a hidden canvas, each in its own colour code (a "picking" or ID buffer), and a point test
+// is a lookup in that pixel array. Pixels on an anti-aliased edge decode to no shape, so they
+// count as "not inside" and as "not sea": the test errs on the side of keeping clear of borders.
 
 const MIN_LABEL_SIZE = 7;
 const CAP_HEIGHT = 0.72;   // capital letters, as a share of the font size
@@ -32,38 +38,85 @@ const placements = new Map();   // id|text|size -> {x, y, size}; the shapes neve
 
 // The micro-state dots sit on top of other countries (San Marino inside Italy); codes keep clear.
 let dots = [];
-const onDot = point => dots.some(([cx, cy]) => (point.x - cx) ** 2 + (point.y - cy) ** 2 < (MICRO_R + 1.5) ** 2);
+const onDot = (x, y) => dots.some(([cx, cy]) => (x - cx) ** 2 + (y - cy) ** 2 < (MICRO_R + 1.5) ** 2);
+
+// ---------- the ID buffer
+const HIT_SCALE = 2;   // canvas pixels per map unit: the old tests sampled every 1.5 units
+const HIT_W = MAP_WIDTH * HIT_SCALE, HIT_H = MAP_HEIGHT * HIT_SCALE;
+// shape k (1-254) as an opaque colour; g and b are checks, so a blend of two codes on an edge
+// almost never decodes to a third shape
+const codeOf = k => [k, (k * 97 + 31) & 255, (k * 53 + 151) & 255];
+const EDGE = -1, SEA = 0;
+
+function buildHitBuffer(nodes) {
+  const canvas = document.createElement('canvas');
+  canvas.width = HIT_W;
+  canvas.height = HIT_H;
+  const ctx = canvas.getContext('2d', { willReadFrequently: true });
+  ctx.scale(HIT_SCALE, HIT_SCALE);
+  const index = new Map();
+  nodes.forEach((node, i) => {
+    const k = i + 1;
+    index.set(node, k);
+    const [r, g, b] = codeOf(k);
+    ctx.fillStyle = `rgb(${r},${g},${b})`;
+    ctx.fill(new Path2D(node.getAttribute('d')));
+  });
+  const px = ctx.getImageData(0, 0, HIT_W, HIT_H).data;
+  // On a coast the pixel is the shape's own colour, partly transparent: more than half covered
+  // counts as the shape, less as sea. Where two shapes meet the colours blend: EDGE.
+  const decode = (r, g, b) => {
+    for (const k of [r, r - 1, r + 1]) {
+      if (k < 1 || k > nodes.length) continue;
+      const [, cg, cb] = codeOf(k);
+      if (Math.abs(g - cg) <= 2 && Math.abs(b - cb) <= 2) return k;
+    }
+    return EDGE;
+  };
+  const ids = new Int16Array(HIT_W * HIT_H);   // SEA, EDGE or the shape's k
+  for (let i = 0, p = 0; i < ids.length; i++, p += 4) {
+    const a = px[p + 3];
+    if (a < 128) continue;   // SEA
+    const k = decode(px[p], px[p + 1], px[p + 2]);
+    ids[i] = k;
+  }
+  const at = (x, y) => {
+    const cx = Math.floor(x * HIT_SCALE), cy = Math.floor(y * HIT_SCALE);
+    return cx < 0 || cy < 0 || cx >= HIT_W || cy >= HIT_H ? SEA : ids[cy * HIT_W + cx];
+  };
+  return { index, at };
+}
+
+let hit = null;   // the buffer of the map being labelled (see fitLabels)
+// A shape outside the buffer (Australia, in its own inset box) is asked the slow way.
+const point = new DOMPoint();
+const isIn = (shape, x, y) => {
+  const k = hit.index.get(shape);
+  if (k) return hit.at(x, y) === k;
+  point.x = x;
+  point.y = y;
+  return shape.isPointInFill(point);
+};
+const isSea = (x, y) => hit.at(x, y) === SEA;
 
 // Corners and centre first: most spots that don't fit fail on one of those.
 const quick = (x, y, w, h) => [[x, y], [x + w, y], [x, y + h], [x + w, y + h], [x + w / 2, y + h / 2]];
 
-function boxInside(shape, x, y, w, h) {
-  const point = new DOMPoint();
-  for ([point.x, point.y] of quick(x, y, w, h)) if (!shape.isPointInFill(point) || onDot(point)) return false;
+/** Does test(x, y) hold for points all over the box? */
+function allOver(test, x, y, w, h) {
+  for (const [px, py] of quick(x, y, w, h)) if (!test(px, py)) return false;
   const nx = Math.max(2, Math.ceil(w / 1.5)), ny = Math.max(2, Math.ceil(h / 1.5));
   for (let i = 0; i <= nx; i++) {
-    for (let j = 0; j <= ny; j++) {
-      point.x = x + (w * i) / nx;
-      point.y = y + (h * j) / ny;
-      if (!shape.isPointInFill(point) || onDot(point)) return false;
-    }
+    for (let j = 0; j <= ny; j++) if (!test(x + (w * i) / nx, y + (h * j) / ny)) return false;
   }
   return true;
 }
 
-function boxInSea(blockers, x, y, w, h) {
+const boxInside = (shape, x, y, w, h) => allOver((px, py) => isIn(shape, px, py) && !onDot(px, py), x, y, w, h);
+
+function boxInSea(x, y, w, h) {
   if (x < 4 || y < 4 || x + w > MAP_WIDTH - 4 || y + h > MAP_HEIGHT - 4) return false;
-  const point = new DOMPoint();
-  for ([point.x, point.y] of quick(x, y, w, h)) if (onDot(point) || blockers.some(b => b.isPointInFill(point))) return false;
-  const nx = Math.max(2, Math.ceil(w / 1.5)), ny = Math.max(2, Math.ceil(h / 1.5));
-  for (let i = 0; i <= nx; i++) {
-    for (let j = 0; j <= ny; j++) {
-      point.x = x + (w * i) / nx;
-      point.y = y + (h * j) / ny;
-      if (onDot(point) || blockers.some(b => b.isPointInFill(point))) return false;
-    }
-  }
-  return true;
+  return allOver((px, py) => isSea(px, py) && !onDot(px, py), x, y, w, h);
 }
 
 /** Best centre for a w×h box: where fits() holds with the most room, nearest the anchor. */
@@ -82,7 +135,7 @@ function findSpot(fits, area, ax, ay, w, h, pads = [2.5, 1.5, 0.5]) {
   return null;
 }
 
-function placeLabel(text, shape, blockers, minSize) {
+function placeLabel(text, shape, minSize) {
   const ax = +text.dataset.ax, ay = +text.dataset.ay, largest = +text.dataset.size;
   const measure = size => {
     text.setAttribute('font-size', size);
@@ -94,22 +147,18 @@ function placeLabel(text, shape, blockers, minSize) {
   const inSea = (w, h) => {
     const gap = h * 1.5;
     const around = { x: area.x - w - gap, y: area.y - h - gap, width: area.width + 2 * (w + gap), height: area.height + 2 * (h + gap) };
-    const near = blockers.filter(b => {   // only the countries that reach into the search area
-      const r = b.getBBox();
-      return r.x < around.x + around.width && r.x + r.width > around.x && r.y < around.y + around.height && r.y + r.height > around.y;
-    });
     // ...and touching its own coast: some point just around the box is in the country
     const touches = (x, y, bw, bh) => {
-      const point = new DOMPoint(), m = 4;
+      const m = 4;
       for (let i = 0; i <= 8; i++) {
-        for ([point.x, point.y] of [[x - m + (bw + 2 * m) * i / 8, y - m], [x - m + (bw + 2 * m) * i / 8, y + bh + m],
+        for (const [px, py] of [[x - m + (bw + 2 * m) * i / 8, y - m], [x - m + (bw + 2 * m) * i / 8, y + bh + m],
           [x - m, y - m + (bh + 2 * m) * i / 8], [x + bw + m, y - m + (bh + 2 * m) * i / 8]]) {
-          if (shape.isPointInFill(point)) return true;
+          if (isIn(shape, px, py)) return true;
         }
       }
       return false;
     };
-    return findSpot((x, y, bw, bh) => touches(x, y, bw, bh) && boxInSea(near, x, y, bw, bh), around, ax, ay, w, h, [3, 2]);
+    return findSpot((x, y, bw, bh) => touches(x, y, bw, bh) && boxInSea(x, y, bw, bh), around, ax, ay, w, h, [3, 2]);
   };
   const at = (spot, size, h, sea = false) => ({ x: spot[0], y: spot[1] + h / 2, size, sea });
 
@@ -130,13 +179,16 @@ function placeLabel(text, shape, blockers, minSize) {
 function fitLabels(labels, svg, root, minSize) {
   const shapes = new Map();
   svg.selectAll('path.country[data-c]').each(function () { shapes.set(this.dataset.c, this); });
-  const blockers = root.selectAll('path').nodes();
+  // all land on the map (the countries and the rest of Europe), drawn once per map
+  const node = svg.node();
+  node.hitBuffer ??= buildHitBuffer(root.selectAll('path').nodes());
+  hit = node.hitBuffer;
   dots = root.selectAll('circle.micro').nodes().map(c => [+c.getAttribute('cx'), +c.getAttribute('cy')]);
   labels.each(function (id) {
     const shape = shapes.get(id);
     if (!shape || !this.textContent) return;   // e.g. the Yugoslavia box: the code is centred on it
     const key = `${id}|${this.textContent}|${this.dataset.size}|${minSize}`;
-    if (!placements.has(key)) placements.set(key, placeLabel(this, shape, blockers, minSize));
+    if (!placements.has(key)) placements.set(key, placeLabel(this, shape, minSize));
     const { x, y, size, sea } = placements.get(key);
     this.classList.toggle('in-sea', sea);   // on the water, so always dark (see europe-map.css)
     this.setAttribute('x', x);

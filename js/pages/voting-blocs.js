@@ -83,8 +83,66 @@ startPage(async () => {
     });
     const height = TOP + cursor - GAP + 8;
 
-    const svg = d3.select('#matrix').attr('viewBox', `0 0 ${SIZE} ${height}`);
-    svg.selectAll('*').remove();
+    const { svg, crossRow, crossCol, cellLayer, labelLayer, blocLayer } = matrixFrame ??= buildMatrixFrame();
+    svg.attr('viewBox', `0 0 ${SIZE} ${height}`);
+    current = { offset, cell };   // read by the hover handlers
+    crossRow.attr('width', LEFT + cursor).attr('height', cell);
+    crossCol.attr('height', TOP - 14 + cursor).attr('width', cell);
+
+    // Cells, names and codes are kept between renders and only moved and recoloured (keyed by
+    // country): creating ~2,000 SVG elements on every slider step was most of the redraw time.
+    const cells = d3.cross(order, order).map(([giver, receiver]) => ({ giver, receiver, value: giver === receiver ? null : fav(giver, receiver) }));
+    cellLayer.selectAll('rect').data(cells, d => `${d.giver}>${d.receiver}`)
+      .join(enter => enter.append('rect')
+        .on('mouseenter', (e, d) => {
+          crossRow.attr('y', current.offset.get(d.giver)).attr('visibility', 'visible');
+          crossCol.attr('x', current.offset.get(d.receiver)).attr('visibility', 'visible');
+          labelLayer.selectAll('text').classed('is-on', l => (l.axis === 'row' ? l.id === d.giver : l.id === d.receiver));
+          map.outline(new Set([d.giver, d.receiver]));
+        })
+        .on('mousemove', (e, d) => tooltip.show(e, cellTip(d)))
+        .on('mouseleave', () => {
+          crossRow.attr('visibility', 'hidden');
+          crossCol.attr('visibility', 'hidden');
+          labelLayer.selectAll('text').classed('is-on', false);
+          map.outline(null);
+          tooltip.hide();
+        }))
+      .attr('class', d => `cell${d.giver === d.receiver ? ' self' : d.value ? '' : ' none'}`)
+      .attr('x', d => offset.get(d.receiver)).attr('y', d => offset.get(d.giver)).attr('width', cell).attr('height', cell)
+      .attr('fill', d => (d.value ? colour(d.value.fav) : null));
+
+    // names down the side, codes along the top; both link to the country map
+    const labelData = [...order.map(id => ({ id, axis: 'row' })), ...order.map(id => ({ id, axis: 'col' }))];
+    labelLayer.selectAll('a').data(labelData, d => `${d.axis}:${d.id}`)
+      .join(enter => {
+        const link = enter.append('a')
+          .attr('href', d => `index.html#${d.id}`).attr('aria-label', d => `${nameOf(d.id)} on the country map`);
+        link.append('text').attr('class', d => `matrix-label${d.axis === 'col' ? ' code' : ''}`)
+          .attr('text-anchor', d => (d.axis === 'row' ? 'end' : 'middle'))
+          .text(d => (d.axis === 'row' ? nameOf(d.id) : d.id.toUpperCase()))
+          .on('mouseenter', (e, d) => focusCountry(d.id))
+          .on('mouseleave', () => focusBloc(null));
+        return link;
+      })
+      .select('text')
+      .attr('x', d => (d.axis === 'row' ? -12 : offset.get(d.id) + cell / 2))
+      .attr('y', d => (d.axis === 'row' ? offset.get(d.id) + cell / 2 + 3.5 : -12));
+
+    // each group: an outline on the diagonal, and its colour as a strip beside the names and codes
+    blocLayer.selectAll('g').remove();
+    const groups = blocLayer.selectAll('g').data(blocs).join('g');
+    groups.append('rect').attr('x', -8).attr('y', b => b.start).attr('width', 5).attr('height', b => b.size).attr('rx', 2).attr('fill', b => b.colour);
+    groups.append('rect').attr('y', -8).attr('x', b => b.start).attr('height', 5).attr('width', b => b.size).attr('rx', 2).attr('fill', b => b.colour);
+    groups.append('rect').attr('class', 'bloc-box').attr('x', b => b.start).attr('y', b => b.start).attr('width', b => b.size).attr('height', b => b.size);
+    groups.append('text').attr('class', 'bloc-tag').attr('x', b => b.start + b.size / 2).attr('y', -27).attr('text-anchor', 'middle').text(b => b.letter);
+  }
+
+  // The parts of the matrix that never change, built on the first render.
+  let matrixFrame = null;
+  let current = null;   // {offset, cell} of the latest render
+  function buildMatrixFrame() {
+    const svg = d3.select('#matrix');
     const hatch = svg.append('defs').append('pattern').attr('id', 'matrix-hatch').attr('width', 4).attr('height', 4)
       .attr('patternUnits', 'userSpaceOnUse').attr('patternTransform', 'rotate(45)');
     hatch.append('rect').attr('width', 4).attr('height', 4).attr('fill', 'var(--surface)');
@@ -94,47 +152,9 @@ startPage(async () => {
     svg.append('text').attr('class', 'axis-note').attr('x', 2).attr('y', TOP - 8).text('GIVES ↓');
 
     const plot = svg.append('g').attr('transform', `translate(${LEFT},${TOP})`);
-    const crossRow = plot.append('rect').attr('class', 'cross').attr('x', -LEFT).attr('width', LEFT + cursor).attr('height', cell).attr('visibility', 'hidden');
-    const crossCol = plot.append('rect').attr('class', 'cross').attr('y', -TOP + 14).attr('height', TOP - 14 + cursor).attr('width', cell).attr('visibility', 'hidden');
-
-    const cells = d3.cross(order, order).map(([giver, receiver]) => ({ giver, receiver, value: giver === receiver ? null : fav(giver, receiver) }));
-    plot.append('g').selectAll('rect').data(cells).join('rect')
-      .attr('class', d => `cell${d.giver === d.receiver ? ' self' : d.value ? '' : ' none'}`)
-      .attr('x', d => offset.get(d.receiver)).attr('y', d => offset.get(d.giver)).attr('width', cell).attr('height', cell)
-      .attr('fill', d => (d.value ? colour(d.value.fav) : null))
-      .on('mouseenter', (e, d) => {
-        crossRow.attr('y', offset.get(d.giver)).attr('visibility', 'visible');
-        crossCol.attr('x', offset.get(d.receiver)).attr('visibility', 'visible');
-        labels.classed('is-on', l => (l.axis === 'row' ? l.id === d.giver : l.id === d.receiver));
-        map.outline(new Set([d.giver, d.receiver]));
-      })
-      .on('mousemove', (e, d) => tooltip.show(e, cellTip(d)))
-      .on('mouseleave', () => {
-        crossRow.attr('visibility', 'hidden');
-        crossCol.attr('visibility', 'hidden');
-        labels.classed('is-on', false);
-        map.outline(null);
-        tooltip.hide();
-      });
-
-    // names down the side, codes along the top; both link to the country map
-    const labelData = [...order.map(id => ({ id, axis: 'row' })), ...order.map(id => ({ id, axis: 'col' }))];
-    const labels = plot.append('g').selectAll('a').data(labelData).join('a')
-      .attr('href', d => `index.html#${d.id}`).attr('aria-label', d => `${nameOf(d.id)} on the country map`)
-      .append('text').attr('class', d => `matrix-label${d.axis === 'col' ? ' code' : ''}`)
-      .attr('text-anchor', d => (d.axis === 'row' ? 'end' : 'middle'))
-      .attr('x', d => (d.axis === 'row' ? -12 : offset.get(d.id) + cell / 2))
-      .attr('y', d => (d.axis === 'row' ? offset.get(d.id) + cell / 2 + 3.5 : -12))
-      .text(d => (d.axis === 'row' ? nameOf(d.id) : d.id.toUpperCase()))
-      .on('mouseenter', (e, d) => focusCountry(d.id))
-      .on('mouseleave', () => focusBloc(null));
-
-    // each group: an outline on the diagonal, and its colour as a strip beside the names and codes
-    const groups = plot.append('g').selectAll('g').data(blocs).join('g');
-    groups.append('rect').attr('x', -8).attr('y', b => b.start).attr('width', 5).attr('height', b => b.size).attr('rx', 2).attr('fill', b => b.colour);
-    groups.append('rect').attr('y', -8).attr('x', b => b.start).attr('height', 5).attr('width', b => b.size).attr('rx', 2).attr('fill', b => b.colour);
-    groups.append('rect').attr('class', 'bloc-box').attr('x', b => b.start).attr('y', b => b.start).attr('width', b => b.size).attr('height', b => b.size);
-    groups.append('text').attr('class', 'bloc-tag').attr('x', b => b.start + b.size / 2).attr('y', -27).attr('text-anchor', 'middle').text(b => b.letter);
+    const crossRow = plot.append('rect').attr('class', 'cross').attr('x', -LEFT).attr('visibility', 'hidden');
+    const crossCol = plot.append('rect').attr('class', 'cross').attr('y', -TOP + 14).attr('visibility', 'hidden');
+    return { svg, crossRow, crossCol, cellLayer: plot.append('g'), labelLayer: plot.append('g'), blocLayer: plot.append('g') };
   }
 
   const cellTip = d => {
