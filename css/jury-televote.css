@@ -1,5 +1,6 @@
 /* Jury vs televote page: scatterplot left, lists and year chart right */
 :root { --range-w: 300px; }
+.controls { gap: 20px 48px; }
 
 /* The scatterplot takes about 60% of the width and fills its card; the gap lists and the
    year chart share the remaining 40%. */

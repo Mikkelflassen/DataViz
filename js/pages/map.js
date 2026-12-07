@@ -96,12 +96,21 @@ startPage(async () => {
     return v ? tipLines(`${nameOf(giver)} → ${nameOf(receiver)}`, v.fav, v.points, v.finals) : '';
   }
 
-  const map = createEuropeMap(d3.select('#map'), topology, {
+  const mapSvg = d3.select('#map');
+  const map = createEuropeMap(mapSvg, topology, {
     enter: (e, id) => highlightCountry(id),
     move: (e, id) => { const html = countryTip(id); if (html) tooltip.show(e, html); else tooltip.hide(); },
     leave: () => { highlightCountry(null); tooltip.hide(); },
-    // clicking the selected country again goes back to the total points
-    click: (e, id) => setFocus(id === state.focus ? null : id),
+    click: (e, id) => {
+      if (e.currentTarget.classList.contains('is-absent')) {
+        if (state.focus) setFocus(null);
+        return;
+      }
+      setFocus(id === state.focus ? null : id);
+    },
+  });
+  mapSvg.on('click.reset', event => {
+    if (state.focus && event.target.matches('.map-context path')) setFocus(null);
   });
 
   // ---------- strongest bonds
@@ -238,10 +247,11 @@ startPage(async () => {
     const bonds = state.bonds ? strongestBonds() : [];
     const years = yearsLabel(state.from, state.to);
     // No data: in no final in these years, or too few finals (with the selected country) for
-    // an average. Drawn like the countries outside Eurovision, and can't be hovered or picked.
+    // an average. Grey countries can clear a selection, but cannot become the selected country.
     const noData = focus ? id => id !== focus && !valueFor(id) : id => !scoreFor(id);
     const absentFill = 'var(--land)', absentInk = 'transparent';
     map.markAbsent(noData);
+    mapSvg.classed('has-selected-country', !!focus);
     for (const option of $('focus').options) option.disabled = !!option.value && !selectable(option.value);
 
     if (!focus) {
@@ -262,9 +272,12 @@ startPage(async () => {
     } else {
       // ---------- one country: favoritism toward it or from it
       const name = nameOf(focus);
+      const selectedScore = totalFor(focus)?.score;
+      const selectedFill = selectedScore == null ? absentFill : colour(selectedScore);
+      const selectedInk = selectedScore == null ? 'var(--fg)' : colour.ink(selectedScore);
       map.paint({
-        fill: id => (id === focus ? 'var(--fg)' : noData(id) ? absentFill : colour(valueFor(id).fav)),
-        ink: id => (id === focus ? 'var(--bg)' : noData(id) ? absentInk : colour.ink(valueFor(id).fav)),
+        fill: id => (id === focus ? selectedFill : noData(id) ? absentFill : colour(valueFor(id).fav)),
+        ink: id => (id === focus ? selectedInk : noData(id) ? absentInk : colour.ink(valueFor(id).fav)),
       });
       map.markSelected(focus);
       $('map-title').textContent = incoming ? `Favoritism toward ${name}` : `Favoritism from ${name}`;
@@ -283,10 +296,10 @@ startPage(async () => {
       ? `Map of Europe coloured by favoritism ${incoming ? 'toward' : 'from'} ${nameOf(focus)}`
       : 'Map of Europe coloured by points received per final, compared with the average entry');
 
-    // "Given" and "With <country>" need a country
+    // "Given" and "With <country>" need a country.
     $('dir-out').disabled = !focus;
-    $('bond-scope-focus').disabled = !focus;
     $('dir-out').title = focus ? '' : 'Select a country to see what it gives';
+    $('bond-scope-focus').disabled = !focus;
     $('bond-scope-focus').title = focus ? '' : 'Select a country to see its pairs';
     drawLegend();
 
@@ -305,7 +318,7 @@ startPage(async () => {
     state.focus = id || null;
     $('focus').value = id || '';
     if (!state.focus) {
-      // the overview only has one direction and one scope
+      // The overview only has one direction and one scope.
       state.direction = 'in';
       pressed($('direction'), 'in');
       if (state.bondScope === 'focus') { state.bondScope = 'all'; pressed($('bond-scope'), 'all'); }

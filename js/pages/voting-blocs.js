@@ -31,12 +31,6 @@ startPage(async () => {
 
   const analyse = () => analyseVotes(votes, state.from, state.to);
 
-  function describeBlocs() {
-    const found = findBlocs(model, state.threshold, id => byId.get(id).region, countryBorders);
-    hiddenBlocs = found.hidden;
-    return found.blocs;
-  }
-
   // ---------- the map (drawn once, repainted on every change)
 
   const map = createEuropeMap(d3.select('#map'), topology, {
@@ -46,7 +40,6 @@ startPage(async () => {
   });
 
   let blocs = [];
-  let hiddenBlocs = 0;   // blocs that cleared the threshold but were left out because of MAX_BLOCS
   const blocOf = id => blocs.find(b => b.set.has(id));
   const countryTip = id => {
     const bloc = blocOf(id);
@@ -160,7 +153,7 @@ startPage(async () => {
   }
   const focusCountry = id => focusBloc(blocOf(id) ?? null);   // a country in no bloc puts nothing in focus
 
-  // ---------- the list of groups and the headline numbers
+  // ---------- the list of groups
 
   function renderList() {
     d3.select('#blocs').selectAll('li').data(blocs.length ? blocs : [null]).join('li')
@@ -172,30 +165,16 @@ startPage(async () => {
       .on('mouseleave', () => focusBloc(null));
   }
 
-  function renderVerdict() {
-    const { ids, fav } = model;
-    const pairs = d3.cross(ids, ids).filter(([a, b]) => a !== b && fav(a, b));
-    const sameBloc = ([a, b]) => blocOf(a) && blocOf(a) === blocOf(b);
-    const within = d3.mean(pairs.filter(sameBloc), ([a, b]) => fav(a, b).fav);
-    const others = d3.mean(pairs.filter(p => !sameBloc(p)), ([a, b]) => fav(a, b).fav);
-    const members = d3.sum(blocs, b => b.members.length);
-    $('verdict').innerHTML = !blocs.length
-      ? 'No bloc meets this threshold.'
-      : `<b>${members} of ${ids.length}</b> countries belong to a bloc. Mean favoritism within blocs <b>${signed(within)}</b>, between all other pairs ${signed(others)}.` +
-        (hiddenBlocs ? ` ${hiddenBlocs} weaker bloc${hiddenBlocs > 1 ? 's' : ''} not shown.` : '');
-  }
-
   // ---------- wiring
 
   function render({ reanalyse = true } = {}) {
     tooltip.hide();
     if (reanalyse) model = analyse();
-    blocs = describeBlocs();
+    ({ blocs } = findBlocs(model, state.threshold, id => byId.get(id).region, countryBorders));
     saveBlocSettings(state);
     $('matrix-years').textContent = yearsLabel(state.from, state.to);
     renderMatrix();
     renderList();
-    renderVerdict();
     map.markInert(id => !model.included.has(id));
     map.paint({
       fill: id => blocOf(id)?.colour ?? (model.included.has(id) ? 'var(--no-bloc)' : null),

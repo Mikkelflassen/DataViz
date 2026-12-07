@@ -54,23 +54,43 @@ export function createEuropeMap(svg, topology, handlers = {}) {
 
   // The outline of a hovered or picked-out country is a copy of its shape drawn above all
   // countries. A stroke on the shape itself gets half covered by whichever neighbour is drawn later.
-  let hovered = null, pickedOut = null;
+  let hovered = null, pickedOut = null, selected = null;
   function drawOutlines() {
     const ids = new Set(pickedOut ?? []);
     if (hovered) ids.add(hovered);
+    if (selected) ids.add(selected);
     outlines.selectAll('*').remove();
-    countries.filter(id => ids.has(id)).each(function () {
+    let selectedOutline;
+    countries.filter(id => ids.has(id)).each(function (id) {
       const copy = this.cloneNode(false);
       copy.removeAttribute('data-c');
       copy.setAttribute('class', 'country-outline');
-      outlines.node().append(copy);
+      if (id === selected) {
+        copy.classList.add('is-selected');
+        selectedOutline = copy;
+      } else {
+        outlines.node().append(copy);
+      }
     });
+    if (selectedOutline) outlines.node().append(selectedOutline);
   }
 
   const listen = selection => selection
-    .on('mouseenter', (e, id) => { hovered = id; drawOutlines(); handlers.enter?.(e, id); })
-    .on('mousemove', (e, id) => handlers.move?.(e, id))
-    .on('mouseleave', (e, id) => { hovered = null; drawOutlines(); handlers.leave?.(e, id); })
+    .on('mouseenter', (e, id) => {
+      if (e.currentTarget.classList.contains('is-absent')) return;
+      hovered = id;
+      drawOutlines();
+      handlers.enter?.(e, id);
+    })
+    .on('mousemove', (e, id) => {
+      if (!e.currentTarget.classList.contains('is-absent')) handlers.move?.(e, id);
+    })
+    .on('mouseleave', (e, id) => {
+      if (e.currentTarget.classList.contains('is-absent')) return;
+      hovered = null;
+      drawOutlines();
+      handlers.leave?.(e, id);
+    })
     .on('click', (e, id) => handlers.click?.(e, id));
 
   svg.attr('viewBox', `0 0 ${MAP_WIDTH} ${MAP_HEIGHT}`);
@@ -106,9 +126,11 @@ export function createEuropeMap(svg, topology, handlers = {}) {
   const boxX = 18, boxY = 190;
   const boxes = svg.append('g');
   boxes.append('text').attr('class', 'map-note').attr('x', boxX).attr('y', boxY - 8).text('historical');
-  const past = boxes.selectAll('g').data(['yu', 'cs']).join('g')
-    .attr('transform', (id, i) => `translate(${boxX + i * 66},${boxY})`);
-  past.append('rect').attr('class', 'country boxed').attr('data-c', id => id).attr('width', 58).attr('height', 50).attr('rx', 5).call(listen);
+  // Store the position on the rectangle so its outline copy keeps the same coordinates.
+  const past = boxes.selectAll('rect').data(['yu', 'cs']).join('rect')
+    .attr('class', 'country boxed').attr('data-c', id => id)
+    .attr('x', (id, i) => boxX + i * 66).attr('y', boxY)
+    .attr('width', 58).attr('height', 50).attr('rx', 5).call(listen);
   past.each((id, i) => { position[id] = [boxX + i * 66 + 29, boxY + 25]; });
 
   const auX = boxX, auY = boxY + 178, auW = 150, auH = 128;   // in the sea between Ireland and Spain
@@ -161,7 +183,7 @@ export function createEuropeMap(svg, topology, handlers = {}) {
       countries.classed('is-dim', id => !!ids && !ids.has(id));
     },
     /** Mark countries that have no data at all, e.g. were in no final in the selected years. */
-    // They look like the countries outside Eurovision: grey, no code, no hover, no click.
+    // They look like the countries outside Eurovision: grey, with no label or hover.
     markAbsent(isAbsent) {
       const absent = id => !!isAbsent?.(id);
       countries.classed('is-absent', absent);
@@ -172,8 +194,10 @@ export function createEuropeMap(svg, topology, handlers = {}) {
     markInert(isInert) {
       countries.classed('is-inert', id => !!isInert?.(id));
     },
-    markSelected(selected) {
+    markSelected(id) {
+      selected = id;
       countries.classed('is-selected', id => id === selected);
+      drawOutlines();
     },
   };
 }
