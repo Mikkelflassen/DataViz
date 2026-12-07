@@ -304,7 +304,7 @@ startPage(async () => {
     $('dir-out').disabled = !focus;
     $('dir-out').title = focus ? '' : 'Select a country to see what it gives';
     $('bond-scope-focus').disabled = !focus;
-    $('bond-scope-focus').title = focus ? '' : 'Select a country to see its pairs';
+    $('bond-scope-focus').title = focus ? `Only pairs with ${nameOf(focus)}` : 'Select a country to see its pairs';
     drawLegend();
 
     renderBonds(bonds);
