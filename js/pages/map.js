@@ -29,7 +29,7 @@ startPage(async () => {
     direction: 'in',        // 'in' = who favours the focus country, 'out' = who it favours
     from: FIRST_YEAR,
     to: LAST_YEAR,
-    bonds: 8,               // how many of the strongest mutual pairs to list
+    bonds: 6,               // how many of the strongest mutual pairs to list
     bondScope: 'all',       // 'all' of Europe, or only pairs with the 'focus' country
   };
 

@@ -12,8 +12,9 @@
 .map-labels { pointer-events: none; font-weight: 600; }
 /* countries in no final in the selected years: drawn like the countries outside Eurovision */
 .country.is-absent { fill: var(--land); stroke: var(--sea); stroke-width: .6; pointer-events: none; cursor: default; }
-/* a micro-state dot without data is left out: it can't be hovered or clicked anyway */
-.country.micro:is(.is-absent, .is-inert) { display: none; }
+/* a micro-state dot without data stays as a grey dot; like other grey countries it has no
+   hover (and it doesn't let the country below show through) */
+.country.micro.is-absent { stroke: var(--line-strong); stroke-width: .75; pointer-events: all; }
 .country.boxed.is-absent { stroke: var(--line); }
 /* a country without data keeps its code, in grey */
 .map-labels text.is-absent { fill: var(--muted); }
