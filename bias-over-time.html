@@ -61,6 +61,36 @@
       </div>
     </div>
     <p class="bloc-settings" id="bloc-settings"></p>
+    <script>
+      // Show the saved choices from the very first frame. The page script (js/pages/bias-over-time.js)
+      // only runs after the files have downloaded, so until then the defaults above would flash.
+      // Same storage keys and wording as there (VIEW_KEY, SPLIT_KEY, TITLE, SPLITS) and in
+      // loadBlocSettings (js/analysis/blocs.js).
+      (() => {
+        const get = key => { try { return localStorage.getItem(key); } catch { return null; } };
+        const $ = id => document.getElementById(id);
+        const press = (group, value) => $(group).querySelectorAll('button')
+          .forEach(b => b.setAttribute('aria-pressed', String(b.dataset.value === value)));
+        const mode = get('eurovision-dataviz:bias-view') === 'regions' ? 'regions' : 'blocs';
+        const by = get('eurovision-dataviz:bias-split') === 'period' ? 'period' : 'kind';
+        press('group-view', mode);
+        press('split-view', by);
+        $('group-word').textContent = mode === 'blocs' ? 'bloc' : 'region';
+        $('split-word').textContent = by === 'kind' ? 'by voting system' : 'by period';
+        $('keys-kinds').hidden = by !== 'kind';
+        $('keys-periods').hidden = by !== 'period';
+        $('bloc-settings').hidden = mode !== 'blocs';
+        // the blocs' settings line, as the page script writes it (it may add "no blocs at this strength")
+        let s = null;
+        try { s = JSON.parse(get('eurovision-dataviz:blocs')); } catch { /* defaults */ }
+        const year = v => Number.isInteger(v) && v >= 1957 && v <= 2023;
+        const saved = s && year(s.from) && year(s.to) && s.from <= s.to;
+        const from = saved ? s.from : 1957, to = saved ? s.to : 2023;
+        const t = typeof s?.threshold === 'number' && s.threshold >= 1.5 && s.threshold <= 6 ? Math.round(s.threshold / 0.5) * 0.5 : 2.5;
+        $('bloc-settings').innerHTML = 'Blocs from <a href="voting-blocs.html">Voting blocs</a>: ' +
+          `<span class="mono">${from === to ? from : `${from}–${to}`}</span>, minimum strength <span class="mono">+${t.toFixed(1)}</span>`;
+      })();
+    </script>
     <div class="scroll"><svg id="blocs-chart" class="wide" role="img" aria-label="Grouped bar chart: per voting bloc, the extra points members gave songs from their own bloc, for juries 1957–1996, televote 2004–2008, and jury and televote 2016–2023"></svg></div>
   </section>
 </main>

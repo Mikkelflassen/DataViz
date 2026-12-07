@@ -15,14 +15,42 @@ import { analyseVotes, countryBorders as bordersOf, describeBlocs as findBlocs, 
 const $ = id => document.getElementById(id);
 
 startPage(async () => {
+  // ---------- the controls, set up before the data has loaded
+  //
+  // threshold: points of mutual favoritism a bloc needs. Starts where the user left it last time;
+  // every change is saved, because the bias page shows the same blocs (see analysis/blocs.js).
+  // The saved values go into the controls straight away, so the sliders never show the defaults
+  // while the data loads (an inline script in voting-blocs.html already shows them in the first frame).
+  const state = loadBlocSettings();
+  let ready = false;   // true once the data is in and the page has been drawn
+
+  $('strength').value = state.threshold;
+  $('strength-value').textContent = `+${state.threshold.toFixed(1)}`;
+  $('strength').addEventListener('input', e => {
+    state.threshold = +e.target.value;
+    $('strength-value').textContent = `+${state.threshold.toFixed(1)}`;
+    if (ready) render({ reanalyse: false });   // same tree, read at another threshold
+    else saveBlocSettings(state);              // moved before the data came in: drawn with it
+  });
+
+  let frame = 0;
+  function setYears(from, to) {
+    state.from = from;
+    state.to = to;
+    $('years-value').textContent = yearsLabel(from, to);
+    if (!ready) { saveBlocSettings(state); return; }
+    cancelAnimationFrame(frame);
+    frame = requestAnimationFrame(() => render());
+  }
+  createYearRange($('years'), { years: d3.range(FIRST_YEAR, LAST_YEAR + 1), from: state.from, to: state.to, minSteps: 7, onChange: setYears });
+  $('years-value').textContent = yearsLabel(state.from, state.to);
+
+  // ---------- the data
   const [countries, votes, topology] = await Promise.all([loadCountries(), loadVotes(), d3.json('data/europe.topo.json')]);
   const countryBorders = bordersOf(topology);
   const byId = new Map(countries.map(c => [c.id, c]));
   const nameOf = id => byId.get(id).name;
 
-  // threshold: points of mutual favoritism a bloc needs. Starts where the user left it last time;
-  // every change is saved, because the bias page shows the same blocs (see analysis/blocs.js).
-  const state = loadBlocSettings();
   const tooltip = createTooltip();
   let colour = createFavoritismScale();
   let model = null;   // the current clustering, see analyse()
@@ -205,27 +233,9 @@ startPage(async () => {
     map.relabel(id => blocOf(id)?.letter ?? '', 22);   // the letter says which bloc, so colour is not the only cue
   }
 
-  $('strength').value = state.threshold;
-  $('strength-value').textContent = `+${state.threshold.toFixed(1)}`;
-  $('strength').addEventListener('input', e => {
-    state.threshold = +e.target.value;
-    $('strength-value').textContent = `+${state.threshold.toFixed(1)}`;
-    render({ reanalyse: false });   // same tree, read at another threshold
-  });
-
-  let frame = 0;
-  function setYears(from, to) {
-    state.from = from;
-    state.to = to;
-    $('years-value').textContent = yearsLabel(from, to);
-    cancelAnimationFrame(frame);
-    frame = requestAnimationFrame(() => render());
-  }
-  createYearRange($('years'), { years: d3.range(FIRST_YEAR, LAST_YEAR + 1), from: state.from, to: state.to, minSteps: 7, onChange: setYears });
-  $('years-value').textContent = yearsLabel(state.from, state.to);
-
   const legend = () => drawFavoritismLegend(d3.select('#legend'), colour);
   onThemeChange(() => { colour = createFavoritismScale(); legend(); render({ reanalyse: false }); });
   legend();
   render();
+  ready = true;
 });

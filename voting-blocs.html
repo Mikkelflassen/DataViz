@@ -40,6 +40,25 @@
       <input type="range" id="strength" min="1.5" max="6" step="0.5" value="2.5">
     </div>
   </div>
+  <script>
+    // Show the saved settings from the very first frame. The page script (js/pages/voting-blocs.js)
+    // only runs after the files have downloaded, so until then the defaults above would flash.
+    // Same storage key and checks as loadBlocSettings in js/analysis/blocs.js.
+    (() => {
+      let s = null;
+      try { s = JSON.parse(localStorage.getItem('eurovision-dataviz:blocs')); } catch { return; }
+      if (!s) return;
+      const year = v => Number.isInteger(v) && v >= 1957 && v <= 2023;
+      if (year(s.from) && year(s.to) && s.from <= s.to) {
+        document.getElementById('years-value').textContent = s.from === s.to ? s.from : `${s.from}–${s.to}`;
+      }
+      if (typeof s.threshold === 'number' && s.threshold >= 1.5 && s.threshold <= 6) {
+        const t = Math.round(s.threshold / 0.5) * 0.5;
+        document.getElementById('strength').value = t;
+        document.getElementById('strength-value').textContent = `+${t.toFixed(1)}`;
+      }
+    })();
+  </script>
 
   <section class="panel" aria-label="Voting blocs">
     <div class="stage">
