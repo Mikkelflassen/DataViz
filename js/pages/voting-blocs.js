@@ -117,16 +117,6 @@ startPage(async () => {
         tooltip.hide();
       });
 
-    // a country's own cell (Sweden → Sweden) has no value: left empty with a ×, so it can't be
-    // mistaken for a colour on the scale (a light grey cell means "about average")
-    const m = cell * 0.3;
-    plot.append('g').selectAll('path').data(cells.filter(d => d.giver === d.receiver)).join('path')
-      .attr('class', 'self-mark')
-      .attr('d', d => {
-        const x = offset.get(d.receiver), y = offset.get(d.giver);
-        return `M${x + m},${y + m}L${x + cell - m},${y + cell - m}M${x + cell - m},${y + m}L${x + m},${y + cell - m}`;
-      });
-
     // names down the side, codes along the top; both link to the country map
     const labelData = [...order.map(id => ({ id, axis: 'row' })), ...order.map(id => ({ id, axis: 'col' }))];
     const labels = plot.append('g').selectAll('a').data(labelData).join('a')
@@ -156,7 +146,7 @@ startPage(async () => {
 
   function focusBloc(bloc) {
     d3.select('#matrix').classed('has-focus', !!bloc);
-    d3.selectAll('#matrix :is(.cell, .self-mark)').classed('in-focus', d => !!bloc && bloc.set.has(d.giver) && bloc.set.has(d.receiver));
+    d3.selectAll('#matrix .cell').classed('in-focus', d => !!bloc && bloc.set.has(d.giver) && bloc.set.has(d.receiver));
     d3.selectAll('#matrix .bloc-box').classed('in-focus', b => b === bloc);
     d3.selectAll('#blocs li').classed('is-on', b => b === bloc);
     map.spotlight(bloc ? bloc.set : null);
