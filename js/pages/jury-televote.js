@@ -148,6 +148,7 @@ startPage(async () => {
       .attr('x1', d => x(d[0])).attr('y1', d => y(d[1])).attr('x2', d => x(d[2])).attr('y2', d => y(d[3]))
       .attr('stroke', 'var(--line-strong)').attr('stroke-opacity', 0.7).attr('stroke-width', 1.1).attr('stroke-dasharray', '3 4');
     const noteAt = max * 0.92, shift = 8 / Math.SQRT2;
+    cutoffScale = { x, y, max };   // the line labels are placed after the country names (placeCutoffNotes)
     layer.diagonal.selectAll('text').data([max]).join('text').attr('class', 'plot-label')
       .attr('transform', `translate(${x(noteAt) - shift},${y(noteAt) - shift}) rotate(-45)`)
       .attr('text-anchor', 'middle').attr('font-size', 11).attr('fill', 'var(--muted)').text('jury = televote');
@@ -166,6 +167,55 @@ startPage(async () => {
     styleDots();
 
     renderLabels(data.map(d => ({ ...d, x: at.get(d.id)[0], y: at.get(d.id)[1] })), y(0));
+  }
+
+  // Each dashed line says what it is, written along it like the diagonal, on its outer side. The
+  // text slides down its line from the top end to the first stretch where it touches no dot and no
+  // country name. If the full text fits nowhere a short one is tried, and failing that the line
+  // goes without its text.
+  let cutoffScale = null;
+  function placeCutoffNotes(dots, placed) {
+    const { x, y, max } = cutoffScale;
+    const FONT = 11;
+    const notes = [
+      { up: true, texts: [`televote ${NAME_GAP} points higher`, `televote +${NAME_GAP}`], from: max - NAME_GAP },
+      { up: false, texts: [`jury ${NAME_GAP} points higher`, `jury +${NAME_GAP}`], from: max },
+    ];
+    const text = layer.cutoff.selectAll('text').data(notes).join('text').attr('class', 'plot-label')
+      .attr('text-anchor', 'end').attr('font-size', FONT).attr('fill', 'var(--muted)').attr('display', null);   // shown again before measuring: a hidden text measures 0 px
+    const boxes = placed.map(p => p.spot.box);
+    const along = [-1 / Math.SQRT2, 1 / Math.SQRT2];    // reading direction backwards (text-anchor end)
+    const upLeft = [-1 / Math.SQRT2, -1 / Math.SQRT2];  // the letters' "up"
+    text.each(function (d) {
+      let length = 0;
+      // baseline out at right angles to the line: up-left of the upper line, down-right of the lower one
+      const out = d.up ? -8 : 17;
+      const at = jury => [x(jury) + out / Math.SQRT2, y(jury + (d.up ? NAME_GAP : -NAME_GAP)) + out / Math.SQRT2];
+      const clear = ([px, py]) => {
+        for (let s = 0; s <= length; s += 3) {
+          for (let h = 0; h <= FONT - 2; h += 3) {
+            const qx = px + s * along[0] + h * upLeft[0], qy = py + s * along[1] + h * upLeft[1];
+            if (qx < x(0) || qy > y(0) || qx > x(max) || qy < y(max)) return false;
+            if (dots.some(o => Math.hypot(o.x - qx, o.y - qy) < RADIUS + 3)) return false;
+            if (boxes.some(b => qx > b.x0 - 2 && qx < b.x1 + 2 && qy > b.y0 - 2 && qy < b.y1 + 2)) return false;
+          }
+        }
+        return true;
+      };
+      // the full text first, the short one on a crowded or small plot
+      let spot = null;
+      for (const words of d.texts) {
+        this.textContent = words;
+        length = this.getComputedTextLength();
+        // the bounds check in clear() stops it at the plot edge
+        for (let jury = d.from - 0.15; jury > (d.up ? 0 : NAME_GAP) && !spot; jury -= 0.1) {
+          if (clear(at(jury))) spot = at(jury);
+        }
+        if (spot) break;
+      }
+      d3.select(this).attr('display', spot ? null : 'none')
+        .attr('transform', spot ? `translate(${spot[0]},${spot[1]}) rotate(-45)` : null);
+    });
   }
 
   // Colour and selection only. Selecting a country calls just this, so the dots and names stay put.
@@ -236,6 +286,7 @@ startPage(async () => {
       .attr('fill', 'var(--fg)')
       .text(p => p.text);
     styleDots();
+    placeCutoffNotes(dots, placed);
     const GAP = 3;   // px of empty line around each name
     cutoffMask.selectAll('rect').data([null, ...placed]).join('rect')
       .attr('x', p => (p ? p.spot.box.x0 - GAP : 0)).attr('y', p => (p ? p.spot.box.y0 - GAP : 0))

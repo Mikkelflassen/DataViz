@@ -48,7 +48,6 @@
         <span class="key"><i class="swatch dot c-tele"></i>Televote higher</span>
         <span class="key"><i class="swatch dot c-jury"></i>Jury higher</span>
         <span class="key"><i class="swatch ring"></i>Single final</span>
-        <span class="key"><i class="swatch line dash c-cutoff"></i>Named: gap of 2 points or more <button type="button" class="help" aria-label="Which countries are named" aria-controls="h-named" aria-expanded="false">?</button></span>
       </div>
       <div class="scatter-box"><svg id="scatter" role="img" aria-label="Scatterplot of average jury points against average televote points per country"></svg></div>
     </div>
@@ -97,10 +96,7 @@
   <p>Finals 2016–2023, no contest in 2020.</p>
 </div>
 <div class="help-pop" id="h-scatter" role="tooltip" hidden>
-  <p>On the diagonal, jury and televote agree. Hollow dots: one final only. Dots that would overlap are nudged a little along the diagonal; the tooltip gives the exact values.</p>
-</div>
-<div class="help-pop" id="h-named" role="tooltip" hidden>
-  <p>Every country outside the dashed lines is named: its jury and televote means differ by 2 points or more.</p>
+  <p>On the diagonal, jury and televote agree. Hollow dots: one final only. Countries outside the dashed lines are named: their jury and televote means differ by 2 points or more. Dots that would overlap are nudged a little along the diagonal; the tooltip gives the exact values.</p>
 </div>
 <div class="help-pop" id="h-gap" role="tooltip" hidden>
   <p>Gap = jury − televote. Listed: the countries named in the scatterplot.</p>
