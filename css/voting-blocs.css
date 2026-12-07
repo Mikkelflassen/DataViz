@@ -4,11 +4,13 @@
 @media (max-width: 1100px) { .panel { grid-template-columns: minmax(0, 1fr); } }
 .legend { width: 260px; }
 #matrix { min-width: 560px; }
-.c-land { --c: var(--land); }
 .swatch.box { background: none; border: 2px solid var(--fg); border-radius: 1px; }
 
 .cell { stroke: var(--surface); stroke-width: .6; }
-.cell.self { fill: var(--line); }
+/* a country's own cell (Sweden → Sweden): blacked out, clearly not data */
+.cell.self { fill: #2a2a32; }
+:root[data-theme="dark"] .cell.self { fill: #050507; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .cell.self { fill: #050507; } }
 .cell.none { fill: url(#matrix-hatch); }
 .matrix-label { font-size: 10.5px; fill: var(--fg-2); cursor: pointer; }
 .matrix-label.code { font: 500 9px var(--mono); }
