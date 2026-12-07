@@ -1,5 +1,5 @@
 /* Country map page */
-:root { --aside: 340px; --country-outline: #4a4a50; }
+:root { --aside: 340px; --country-outline: #4a4a50; --country-selected: #5b6573; }
 .legend { width: 280px; }
 #focus, #direction { height: 37.25px; }
 #focus, #direction button { min-width: 120px; font-size: 17px; line-height: 1; }
@@ -11,7 +11,7 @@
   vector-effect: non-scaling-stroke;
 }
 #map .country-outline.is-selected { stroke-width: 3px; }
-#key-selected .swatch { background: transparent; border: 3px solid var(--country-outline); }
+#key-selected .swatch { background: var(--country-selected); border-color: var(--country-outline); }
 #map.has-selected-country .country.is-absent { pointer-events: auto; }
 #map.has-selected-country :is(.country.is-absent, .map-context path) { cursor: pointer; }
 

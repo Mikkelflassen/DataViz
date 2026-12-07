@@ -272,12 +272,9 @@ startPage(async () => {
     } else {
       // ---------- one country: favoritism toward it or from it
       const name = nameOf(focus);
-      const selectedScore = totalFor(focus)?.score;
-      const selectedFill = selectedScore == null ? absentFill : colour(selectedScore);
-      const selectedInk = selectedScore == null ? 'var(--fg)' : colour.ink(selectedScore);
       map.paint({
-        fill: id => (id === focus ? selectedFill : noData(id) ? absentFill : colour(valueFor(id).fav)),
-        ink: id => (id === focus ? selectedInk : noData(id) ? absentInk : colour.ink(valueFor(id).fav)),
+        fill: id => (id === focus ? 'var(--country-selected)' : noData(id) ? absentFill : colour(valueFor(id).fav)),
+        ink: id => (id === focus ? '#fff' : noData(id) ? absentInk : colour.ink(valueFor(id).fav)),
       });
       map.markSelected(focus);
       $('map-title').textContent = incoming ? `Favoritism toward ${name}` : `Favoritism from ${name}`;
