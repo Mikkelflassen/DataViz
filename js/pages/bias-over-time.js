@@ -1,4 +1,4 @@
-// Favoritism over time: extra points to countries in the same group, by who voted.
+// Favoritism over time: extra points to countries in the same group, by voting system.
 //
 // A toggle picks the groups:
 //  - Voting blocs (default): the blocs follow the blocs page. Its year range and minimum strength
@@ -6,7 +6,7 @@
 //    has no slider of its own; the line under the title says which settings are in use and links
 //    back to change them.
 //  - Regions: the fixed regions from countries.json, the page's original view.
-// A second toggle splits the bars by who voted (four kinds of vote) or by time period (every vote,
+// A second toggle splits the bars by voting system (four kinds of vote) or by time period (every vote,
 // whoever cast it). Both choices are remembered in the browser.
 /* global d3 */
 
@@ -22,7 +22,7 @@ const VIEW_KEY = 'eurovision-dataviz:bias-view';
 const SPLIT_KEY = 'eurovision-dataviz:bias-split';
 const TITLE = { blocs: 'bloc', regions: 'region' };
 const SPLITS = {
-  kind: { kinds: KINDS, title: 'by who voted', aria: 'for juries 1957–1996, televote 2004–2008, and jury and televote 2016–2023' },
+  kind: { kinds: KINDS, title: 'by voting system', aria: 'for juries 1957–1996, televote 2004–2008, and jury and televote 2016–2023' },
   period: { kinds: PERIODS, title: 'by period', aria: 'for 1957–1974, 1975–2003, 2004–2015 and 2016–2023, all votes' },
 };
 const remembered = (key, allowed, fallback) => { try { const v = localStorage.getItem(key); return allowed.includes(v) ? v : fallback; } catch { return fallback; } };

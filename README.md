@@ -13,7 +13,7 @@ The question behind every page is the same: which countries give each other more
 | Country map | `index.html` | Opens on the points each country received per final, compared with the average entry. Pick a country (click it again to go back) and see who gives it more or fewer points than expected, or who it favours. Countries in no final in the chosen years are grey. Beside the map, the strongest mutual pairs as paired bars. |
 | Jury vs televote | `jury-televote.html` | Finding 3.3. Average jury points against average televote points per country for 2016–2023, and one country year by year. |
 | Voting blocs | `voting-blocs.html` | All countries at once, in a matrix sorted by clustering, next to a map of the groups that come out. |
-| Bias over time | `bias-over-time.html` | Finding 3.4. Extra points to countries in the same voting bloc, per bloc, for juries 1957–1996, televote 2004–2008, and jury and televote 2016–2023 (grouped bars with 95% intervals). The blocs are the ones on the Voting blocs page, with its current sliders; this page has no slider of its own. A toggle switches to the original view with fixed regions, and another splits the bars by time period instead of by who voted. |
+| Bias over time | `bias-over-time.html` | Finding 3.4. Extra points to countries in the same voting bloc, per bloc, for juries 1957–1996, televote 2004–2008, and jury and televote 2016–2023 (grouped bars with 95% intervals). The blocs are the ones on the Voting blocs page, with its current sliders; this page has no slider of its own. A toggle switches to the original view with fixed regions, and another splits the bars by time period instead of by voting system. |
 
 The logo in the top bar leads back to the country map.
 

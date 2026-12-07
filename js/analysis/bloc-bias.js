@@ -1,4 +1,4 @@
-// Extra points to countries in the same bloc, by who voted or by time period (the bias page).
+// Extra points to countries in the same bloc, by voting system or by time period (the bias page).
 //
 // The blocs come from the blocs page (analysis/blocs.js), so they change with its sliders. That
 // is why this is worked out in the browser and not ahead of time in scripts/build_data.py.

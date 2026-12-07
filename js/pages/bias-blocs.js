@@ -1,4 +1,4 @@
-// Extra points to countries in the same group, by who voted (bias page).
+// Extra points to countries in the same group, by voting system (bias page).
 //
 // Two kinds of group, switched with the toggle on the page:
 //  - 'blocs': the blocs on the blocs page, with its current year range and strength, in letter
@@ -33,7 +33,7 @@ const MAX_BAR = 30;    // widest a bar may get (viewBox units); 6 regions or 8 b
  * @param blocs   the groups: {name, members, colour?}, e.g. analysis/blocs.js describeBlocs().blocs
  * @param nameOf  country id -> name
  * @param mode    'blocs' or 'regions'
- * @param kinds   what the bars in a group are: KINDS (who voted) or PERIODS (time periods)
+ * @param kinds   what the bars in a group are: KINDS (voting systems) or PERIODS (time periods)
  */
 export function renderBlocBias(svgNode, tooltip, { bars, blocs, nameOf, mode = 'blocs', kinds = KINDS }) {
   const groups = blocs.map(bloc => ({ s: bloc.name, bloc, bars: kinds.map(k => ({ k, ...bars.get(bloc.name).get(k.key) })) }));
