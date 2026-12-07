@@ -14,6 +14,7 @@ const LABEL_AT = {
 };
 // Too small to click as shapes, so they are drawn as dots.
 const MICRO_STATES = { ad: [1.55, 42.55], mc: [7.42, 43.74], sm: [12.45, 43.94], mt: [14.42, 35.9], lu: [6.12, 49.78] };
+const MICRO_R = 8;   // big enough to read the colour
 // Small countries that still get a label.
 const ALWAYS_LABEL = new Set(['ie', 'pt', 'cy', 'me', 'mk', 'si', 'il', 'am', 'ge', 'az', 'md', 'ee', 'lv', 'lt', 'al', 'ba', 'be', 'nl', 'ch', 'dk']);
 const BIG_ENOUGH = 2200;   // px² on the 960-wide drawing
@@ -119,7 +120,7 @@ export function createEuropeMap(svg, topology, handlers = {}) {
 
   root.append('g').selectAll('circle').data(Object.keys(MICRO_STATES)).join('circle')
     .attr('class', 'country micro').attr('data-c', id => id)
-    .attr('cx', id => (position[id] = projection(MICRO_STATES[id]))[0]).attr('cy', id => position[id][1]).attr('r', 5.5)
+    .attr('cx', id => (position[id] = projection(MICRO_STATES[id]))[0]).attr('cy', id => position[id][1]).attr('r', MICRO_R)
     .call(listen);
 
   // Boxes in the Atlantic: Yugoslavia, which no longer exists, and Australia. (Serbia &
