@@ -9,9 +9,9 @@
 .cell { stroke: var(--surface); stroke-width: .6; }
 /* a country's own cell (Sweden → Sweden): one flat colour that is not on the blue–grey–red
    scale, so it can't be read as a value (as in van Ham et al. 2009's country matrix) */
-:root { --self: #eadb8c; }
-:root[data-theme="dark"] { --self: #7a6a2a; }
-@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { --self: #7a6a2a; } }
+:root { --self: #a9cdb4; }
+:root[data-theme="dark"] { --self: #4d6e58; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { --self: #4d6e58; } }
 .cell.self { fill: var(--self); }
 .cell.none { fill: url(#matrix-hatch); }
 .matrix-label { font-size: 10.5px; fill: var(--fg-2); cursor: pointer; }
