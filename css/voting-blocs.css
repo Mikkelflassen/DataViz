@@ -4,7 +4,7 @@
 @media (max-width: 1100px) { .panel { grid-template-columns: minmax(0, 1fr); } }
 .legend { width: 260px; }
 /* always-visible note beside the strength slider's ? */
-.ctl-note { font-size: 13px; color: var(--muted); }
+.ctl-note { font-size: 13px; color: var(--muted); margin-left: 14px; }
 .ctl-note a { color: var(--fg-2); }
 .ctl-note a:hover { color: var(--fg); }
 #matrix { min-width: 560px; }
