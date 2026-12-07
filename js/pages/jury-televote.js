@@ -11,7 +11,7 @@ import { NO_CONTEST, axisYears } from '../shared/no-contest.js';
 const $ = id => document.getElementById(id);
 const CONTESTS = [2016, 2017, 2018, 2019, 2021, 2022, 2023];   // no contest in 2020
 const AXIS_YEARS = axisYears(2016, 2023);                      // the year chart keeps 2020 as an empty column
-const OUTLIER_SD = 1.25;       // a gap this many standard deviations from the mean gets a bold name
+const NAME_GAP = 2;            // a country is named when jury and televote differ by at least this many points
 const two = d3.format('.2f');
 
 startPage(async () => {
@@ -59,13 +59,14 @@ startPage(async () => {
 
   // Drawn at its real pixel size (the CSS decides how big the square is, see .jt-panel), so dots,
   // names and axis numbers keep the same size whether the plot is 400 or 700 px wide.
-  const MARGIN = { left: 58, right: 22, top: 22, bottom: 52 }, RADIUS = 8;
+  const MARGIN = { left: 58, right: 22, top: 22, bottom: 52 };
+  let RADIUS = 8;   // smaller on a small plot (phones), so the dots don't pile up
   let SIZE = 620;
   const scatter = d3.select('#scatter');
   const tint = scatter.append('defs').append('linearGradient').attr('id', 'sides').attr('x1', 0).attr('y1', 0).attr('x2', 1).attr('y2', 1);
   tint.selectAll('stop').data([[0, 'tele', 0.16], [0.5, 'tele', 0], [0.5, 'jury', 0], [1, 'jury', 0.16]]).join('stop')
     .attr('offset', d => d[0]).attr('stop-color', d => `var(--${d[1]})`).attr('stop-opacity', d => d[2]);
-  const layer = Object.fromEntries(['back', 'grid', 'diagonal', 'leaders', 'dots', 'labels'].map(name => [name, scatter.append('g').attr('class', name)]));
+  const layer = Object.fromEntries(['back', 'grid', 'cutoff', 'diagonal', 'leaders', 'dots', 'labels'].map(name => [name, scatter.append('g').attr('class', name)]));
   layer.labels.attr('pointer-events', 'none');
   layer.leaders.attr('pointer-events', 'none');
   const xTitle = scatter.append('text').attr('class', 'axis-title').attr('text-anchor', 'middle').text('Mean jury points');
@@ -73,13 +74,14 @@ startPage(async () => {
 
   function sizeScatter() {
     SIZE = Math.round(document.querySelector('.scatter-box').getBoundingClientRect().width) || 620;
+    RADIUS = SIZE < 480 ? 5.5 : 8;
     scatter.attr('viewBox', `0 0 ${SIZE} ${SIZE}`).attr('height', SIZE);
     xTitle.attr('x', (MARGIN.left + SIZE - MARGIN.right) / 2).attr('y', SIZE - 10);
     yTitle.attr('transform', `translate(16,${(MARGIN.top + SIZE - MARGIN.bottom) / 2}) rotate(-90)`);
   }
 
-  // Countries that got a name in the scatterplot. The gap lists show exactly these, so a name
-  // on the plot can always be found in the list and the other way round.
+  // Countries named in the scatterplot (by the gap rule, see renderLists). The gap lists show
+  // exactly these, so a name on the plot can always be found in the list and the other way round.
   let labelled = [];
 
   // A little jitter (lecture 3, "Add jittering ... but not too much"): dots that would cover each
@@ -87,18 +89,18 @@ startPage(async () => {
   // diagonal, so each dot's distance from the jury = televote line (its gap, and its colour side)
   // stays exact; only its position along the line shifts, and never by more than MAX_NUDGE px.
   // d3-force uses a fixed random seed, so the same data always gives the same layout.
-  const MAX_NUDGE = RADIUS + 2;
   function nudge(points) {
     const along = (dx, dy) => (dx - dy) / Math.SQRT2;   // component along the diagonal (up-right on screen)
     const nodes = points.map(p => ({ p, x0: p.x, y0: p.y, x: p.x, y: p.y }));
     const sim = d3.forceSimulation(nodes)
       .force('x', d3.forceX(n => n.x0).strength(0.15))
       .force('y', d3.forceY(n => n.y0).strength(0.15))
-      .force('collide', d3.forceCollide(n => (n.p.id === state.focus ? RADIUS + 2 : RADIUS) + 1.5).iterations(3))
+      .force('collide', d3.forceCollide(RADIUS + 2.5).iterations(3))   // room for the bigger selected dot, so selecting moves nothing
       .stop();
     for (let i = 0; i < 160; i++) {
       sim.tick();
       for (const n of nodes) {
+        const MAX_NUDGE = RADIUS + 2;
         const a = Math.max(-MAX_NUDGE, Math.min(MAX_NUDGE, along(n.x - n.x0, n.y - n.y0)));
         n.x = n.x0 + a / Math.SQRT2;
         n.y = n.y0 - a / Math.SQRT2;
@@ -136,6 +138,11 @@ startPage(async () => {
     layer.diagonal.selectAll('line').data([max]).join('line')
       .attr('x1', x(0)).attr('y1', y(0)).attr('x2', x(max)).attr('y2', y(max))
       .attr('stroke', 'var(--line-strong)').attr('stroke-width', 2.5).attr('stroke-linecap', 'round');
+    // The naming cut-off: every dot outside these two lines has a name, every dot between them has none
+    // (the selected country aside).
+    layer.cutoff.selectAll('line').data([[NAME_GAP, 0, max, max - NAME_GAP], [0, NAME_GAP, max - NAME_GAP, max]]).join('line')
+      .attr('x1', d => x(d[0])).attr('y1', d => y(d[1])).attr('x2', d => x(d[2])).attr('y2', d => y(d[3]))
+      .attr('stroke', 'var(--line-strong)').attr('stroke-width', 1.25).attr('stroke-dasharray', '4 4');
     const noteAt = max * 0.92, shift = 8 / Math.SQRT2;
     layer.diagonal.selectAll('text').data([max]).join('text').attr('class', 'plot-label')
       .attr('transform', `translate(${x(noteAt) - shift},${y(noteAt) - shift}) rotate(-45)`)
@@ -143,7 +150,6 @@ startPage(async () => {
 
     // Dots are keyed by country, so moving the year slider slides each dot to its new place
     // instead of redrawing the plot. That makes it possible to follow one country.
-    const single = d => d.finals === 1;
     const at = nudge(data.map(d => ({ id: d.id, x: x(d.jury), y: y(d.tele) })));
     layer.dots.selectAll('circle').data(data, d => d.id).join(
       enter => enter.append('circle').attr('class', 'dot').attr('cx', d => at.get(d.id)[0]).attr('cy', d => at.get(d.id)[1]).attr('opacity', 0),
@@ -151,69 +157,81 @@ startPage(async () => {
       .on('mousemove', (e, d) => tooltip.show(e, countryTip(d)))
       .on('mouseleave', () => tooltip.hide())
       .on('click', (e, d) => setFocus(d.id))
-      .attr('fill', d => (single(d) ? 'var(--surface)' : sideColour(d)))
-      .attr('stroke', d => (d.id === state.focus ? 'var(--fg-2)' : single(d) ? sideColour(d) : 'var(--surface)'))
-      .attr('stroke-width', d => (d.id === state.focus ? 1.5 : 2))
-      .attr('r', d => (d.id === state.focus ? RADIUS + 2 : RADIUS))
       .transition().duration(350)
       .attr('cx', d => at.get(d.id)[0]).attr('cy', d => at.get(d.id)[1]).attr('opacity', 1);
-    layer.dots.selectAll('circle').filter(d => d.id === state.focus).raise();
+    styleDots();
 
     renderLabels(data.map(d => ({ ...d, x: at.get(d.id)[0], y: at.get(d.id)[1] })), y(0));
   }
 
-  // Which dots get a name.
-  //  1. Outliers and the selected country (bold). The name goes beside the dot, or further out
-  //     on a leader line when the dot is crowded.
-  //  2. Any other dot gets a grey name when that is free: it is clear of the diagonal, no
-  //     other dot is close, and the name fits right beside it.
-  // In both cases the name must stay well away from every other dot, so there is no doubt
-  // which dot it belongs to. If that can't be done the dot stays unnamed (see label-placement.js).
+  // Colour and selection only. Selecting a country calls just this, so the dots and names stay put.
+  function styleDots() {
+    const single = d => d.finals === 1;
+    layer.dots.selectAll('circle')
+      .attr('fill', d => (single(d) ? 'var(--surface)' : sideColour(d)))
+      .attr('stroke', d => (d.id === state.focus ? 'var(--fg-2)' : single(d) ? sideColour(d) : 'var(--surface)'))
+      .attr('stroke-width', d => (d.id === state.focus ? 1.5 : 2))
+      .attr('r', d => (d.id === state.focus ? RADIUS + 2 : RADIUS));
+    layer.dots.selectAll('circle').filter(d => d.id === state.focus).raise();
+    layer.labels.selectAll('text').attr('font-weight', p => (p.d.id === state.focus ? 700 : 600));
+  }
+
+  // Which dots get a name: one rule, decided by the data and nothing else.
+  // A country is named when its jury and televote means differ by NAME_GAP points or more (the dots
+  // outside the dashed lines). Screen size, crowding and the selected country never decide it, and the
+  // names are only laid out again when the dots move (years, window size), not when a dot is clicked.
+  // The name goes right beside the dot, or further out on a leader line when the dot is crowded, and
+  // must stay clear of every other dot so there is no doubt which dot it belongs to (label-placement.js).
+  // Biggest gaps are placed first, so they get the closest spots.
   function renderLabels(dots, floor) {
-    const CLEAR_OF_DIAGONAL = 24;   // px, measured at right angles to the line
-    const NO_NEIGHBOUR_WITHIN = 30; // px between dot centres
-    const BESIDE = RADIUS + 4, FURTHER_OUT = [RADIUS + 20, RADIUS + 36, RADIUS + 54];
-    const fromDiagonal = d => Math.abs((d.x - MARGIN.left) - (floor - d.y)) / Math.SQRT2;
-    // a name may not sit across the diagonal either
-    const onDiagonal = box => {
-      const s = (px, py) => Math.sign((px - MARGIN.left) - (floor - py));
-      return s(box.x0, box.y0) !== s(box.x1, box.y1) || s(box.x0, box.y1) !== s(box.x1, box.y0);
-    };
+    const BESIDE = RADIUS + 4, FURTHER_OUT = [RADIUS + 20, RADIUS + 36, RADIUS + 54, RADIUS + 74, RADIUS + 96, RADIUS + 124, RADIUS + 156];
     const placer = createLabelPlacer({
       dots, radius: RADIUS,
       bounds: { x0: MARGIN.left + 2, x1: SIZE - MARGIN.right - 2, y0: MARGIN.top - 4, y1: floor - 2 },
     });
 
-    const meanGap = d3.mean(dots, d => d.gap), sdGap = d3.deviation(dots, d => d.gap) || 1;
-    const isOutlier = d => Math.abs(d.gap - meanGap) / sdGap > OUTLIER_SD;
-    const isFocus = d => d.id === state.focus;
-    const fontFor = (d, strong) => ({ size: isFocus(d) ? 13 : strong ? 12.5 : 11.5, weight: isFocus(d) ? 700 : strong ? 600 : 400 });
+    const small = SIZE < 480;
+    // bold 700 is measured for every name, so the selected one can turn bold without growing into a neighbour
+    const font = { size: small ? 11 : 12.5, weight: 700 };
 
     const placed = [];
-    labelled = placed;   // the gap lists show the same countries
-    const required = dots.filter(d => isFocus(d) || isOutlier(d))
-      .sort((a, b) => isFocus(b) - isFocus(a) || Math.abs(b.gap - meanGap) - Math.abs(a.gap - meanGap));
-    for (const d of required) {
-      const spot = placer.place(d, nameOf(d.id), fontFor(d, true), [BESIDE, ...FURTHER_OUT], 7);
-      if (spot) placed.push({ d, strong: true, spot });
+    const named = dots.filter(d => Math.abs(d.gap) >= NAME_GAP).sort((a, b) => Math.abs(b.gap) - Math.abs(a.gap));
+    labelled = named;   // the gap lists show the same countries
+    // First every name that fits right beside its dot, then leader lines for the crowded ones, so a
+    // leader line never takes the spot an easy name needed. Fallbacks so a named country is never
+    // left without a label: a little less clearance, and on a crowded or small plot (phones) the
+    // short country code instead of the full name. The list beside the plot always has the full name.
+    const code = d => d.id.toUpperCase();
+    // A small plot (phones) has no room for full names, so all of them become codes there.
+    const name = SIZE < 480 ? code : d => nameOf(d.id);
+    const rounds = [
+      [name, [BESIDE], 7],
+      [name, FURTHER_OUT, 7],
+      [name, [BESIDE, ...FURTHER_OUT], 3],
+      [code, [BESIDE, ...FURTHER_OUT], 3],
+      [code, [BESIDE, ...FURTHER_OUT], 1],
+    ];
+    let waiting = named;
+    for (const [textOf, distances, clearance] of rounds) {
+      waiting = waiting.filter(d => {
+        const spot = placer.place(d, textOf(d), font, distances, clearance);
+        if (spot) placed.push({ d, spot, text: textOf(d) });
+        return !spot;
+      });
     }
-
-    const optional = dots.filter(d => !required.includes(d) && fromDiagonal(d) >= CLEAR_OF_DIAGONAL &&
-      !dots.some(o => o !== d && Math.hypot(o.x - d.x, o.y - d.y) < NO_NEIGHBOUR_WITHIN))
-      .sort((a, b) => fromDiagonal(b) - fromDiagonal(a));
-    for (const d of optional) {
-      const spot = placer.place(d, nameOf(d.id), fontFor(d, false), [BESIDE], 10);
-      if (spot && !onDiagonal(spot.box)) placed.push({ d, strong: false, spot });
-    }
+    // Only a phone-sized plot can run out of room; there the country is still in the list.
+    if (!small) for (const d of waiting) console.warn(`jury-televote: no room for the name of ${d.id}`);
+    placed.sort((a, b) => named.indexOf(a.d) - named.indexOf(b.d));   // the lists keep the gap order
 
     layer.leaders.selectAll('line').data(placed.filter(p => p.spot.leaderEnd), p => p.d.id).join('line')
       .attr('x1', p => p.d.x).attr('y1', p => p.d.y).attr('x2', p => p.spot.leaderEnd[0]).attr('y2', p => p.spot.leaderEnd[1])
       .attr('stroke', 'var(--fg-2)').attr('stroke-width', 1);
     layer.labels.selectAll('text').data(placed, p => p.d.id).join('text').attr('class', 'plot-label')
       .attr('x', p => p.spot.x).attr('y', p => p.spot.y).attr('text-anchor', p => p.spot.anchor)
-      .attr('font-size', p => fontFor(p.d, p.strong).size).attr('font-weight', p => fontFor(p.d, p.strong).weight)
-      .attr('fill', p => (p.strong ? 'var(--fg)' : 'var(--muted)'))
-      .text(p => nameOf(p.d.id));
+      .attr('font-size', font.size)
+      .attr('fill', 'var(--fg)')
+      .text(p => p.text);
+    styleDots();
     // names appear once the dots have arrived
     d3.selectAll([layer.labels.node(), layer.leaders.node()]).interrupt().attr('opacity', 0).transition().delay(300).duration(150).attr('opacity', 1);
   }
@@ -221,7 +239,7 @@ startPage(async () => {
   // ---------- ranked lists
 
   function renderLists() {
-    const named = labelled.map(p => p.d);
+    const named = labelled;
     const fill = (id, list, cls) => d3.select(id).selectAll('li').data(list.length ? list : [null]).join('li')
       .classed('is-selected', d => d && d.id === state.focus)
       .html(d => (d
@@ -372,10 +390,15 @@ startPage(async () => {
     renderYearly();
   }
 
+  // Selecting a country only restyles the dots and lists and redraws the year chart; the
+  // scatterplot layout and its names stay exactly as they are.
   function setFocus(id) {
     state.focus = id;
     select.value = id;
-    render();
+    tooltip.hide();
+    styleDots();
+    renderLists();
+    renderYearly();
   }
 
   const select = $('country');

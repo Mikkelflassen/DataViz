@@ -13,6 +13,9 @@
 // a name sitting off a corner looks like it could belong to a neighbour.
 const STRAIGHT = [[1, 0], [-1, 0], [0, -1], [0, 1]];
 const DIAGONAL = [[1, -1], [-1, -1], [1, 1], [-1, 1]];
+// Last resort for crowded dots: the eight directions in between, so a leader line can find a gap.
+const BETWEEN = [22.5, 67.5, 112.5, 157.5, 202.5, 247.5, 292.5, 337.5]
+  .map(deg => [Math.cos(deg * Math.PI / 180), -Math.sin(deg * Math.PI / 180)]);
 
 const overlap = (a, b) => a.x0 < b.x1 && a.x1 > b.x0 && a.y0 < b.y1 && a.y1 > b.y0;
 const grow = (box, by) => ({ x0: box.x0 - by, x1: box.x1 + by, y0: box.y0 - by, y1: box.y1 + by });
@@ -33,6 +36,7 @@ function textWidth(text, fontSize, fontWeight) {
 export function createLabelPlacer({ dots, radius, bounds }) {
   const dotBoxes = dots.map(d => ({ owner: d, x0: d.x - radius, x1: d.x + radius, y0: d.y - radius, y1: d.y + radius }));
   const labelBoxes = [];
+  const leaders = [];   // [[x0, y0], [x1, y1]] of leader lines already drawn
 
   const outside = box => box.x0 < bounds.x0 || box.x1 > bounds.x1 || box.y0 < bounds.y0 || box.y1 > bounds.y1;
 
@@ -64,6 +68,21 @@ export function createLabelPlacer({ dots, radius, bounds }) {
     });
   }
 
+  // leader lines may not cross each other or run through a name
+  const cross = (p, q, r, s) => {
+    const o = (a, b, c) => Math.sign((b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]));
+    return o(p, q, r) !== o(p, q, s) && o(r, s, p) !== o(r, s, q);
+  };
+  const inside = (pt, box) => pt[0] > box.x0 && pt[0] < box.x1 && pt[1] > box.y0 && pt[1] < box.y1;
+  function leaderBlocked(start, end) {
+    if (leaders.some(([a, b]) => cross(start, end, a, b))) return true;
+    for (let t = 0.05; t < 1; t += 0.05) {
+      const pt = [start[0] + (end[0] - start[0]) * t, start[1] + (end[1] - start[1]) * t];
+      if (labelBoxes.some(box => inside(pt, box))) return true;
+    }
+    return false;
+  }
+
   /**
    * Find a spot for one label and reserve it. Returns null when no clear spot exists.
    * @param {{size: number, weight: number}} font
@@ -73,10 +92,11 @@ export function createLabelPlacer({ dots, radius, bounds }) {
   function place(dot, text, font, distances, clearance) {
     for (const distance of distances) {
       const withLeader = distance > radius + 6;
-      for (const direction of withLeader ? [...STRAIGHT, ...DIAGONAL] : STRAIGHT) {
+      for (const direction of withLeader ? [...STRAIGHT, ...DIAGONAL, ...BETWEEN] : STRAIGHT) {
         const c = candidate(dot, text, font, direction, distance);
-        if (free(dot, c.box, clearance) && !(c.leaderEnd && leaderHitsDot(dot, c.leaderEnd))) {
+        if (free(dot, c.box, clearance) && !(c.leaderEnd && (leaderHitsDot(dot, c.leaderEnd) || leaderBlocked([dot.x, dot.y], c.leaderEnd)))) {
           labelBoxes.push(c.box);
+          if (c.leaderEnd) leaders.push([[dot.x, dot.y], c.leaderEnd]);
           return c;
         }
       }
