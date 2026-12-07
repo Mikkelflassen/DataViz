@@ -142,7 +142,7 @@ startPage(async () => {
     // (the selected country aside).
     layer.cutoff.selectAll('line').data([[NAME_GAP, 0, max, max - NAME_GAP], [0, NAME_GAP, max - NAME_GAP, max]]).join('line')
       .attr('x1', d => x(d[0])).attr('y1', d => y(d[1])).attr('x2', d => x(d[2])).attr('y2', d => y(d[3]))
-      .attr('stroke', 'var(--line-strong)').attr('stroke-width', 1.25).attr('stroke-dasharray', '4 4');
+      .attr('stroke', 'var(--line-strong)').attr('stroke-opacity', 0.45).attr('stroke-width', 1).attr('stroke-dasharray', '2 5');
     const noteAt = max * 0.92, shift = 8 / Math.SQRT2;
     layer.diagonal.selectAll('text').data([max]).join('text').attr('class', 'plot-label')
       .attr('transform', `translate(${x(noteAt) - shift},${y(noteAt) - shift}) rotate(-45)`)
