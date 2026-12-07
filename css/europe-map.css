@@ -12,8 +12,8 @@
 .map-labels { pointer-events: none; font-weight: 600; }
 /* countries in no final in the selected years: drawn like the countries outside Eurovision */
 .country.is-absent { fill: var(--land); stroke: var(--sea); stroke-width: .6; pointer-events: none; cursor: default; }
-/* an empty micro-state dot stays as a grey dot, so it doesn't seem to come and go */
-.country.micro.is-absent { stroke: var(--line-strong); stroke-width: .75; pointer-events: all; }
+/* a micro-state dot without data is left out: it can't be hovered or clicked anyway */
+.country.micro:is(.is-absent, .is-inert) { display: none; }
 .country.boxed.is-absent { stroke: var(--line); }
 .map-labels text.is-absent { display: none; }
 /* The Yugoslavia box is not recognisable as a country without its code, so when empty it
