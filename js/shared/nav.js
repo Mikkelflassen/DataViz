@@ -5,8 +5,8 @@
 
 const PAGES = [
   { href: 'index.html', label: 'Country map' },
-  { href: 'voting-blocs.html', label: 'Voting blocs' },
   { href: 'jury-televote.html', label: 'Jury vs Televote' },
+  { href: 'voting-blocs.html', label: 'Voting blocs' },
   { href: 'bias-over-time.html', label: 'Bias over time' },
 ];
 
