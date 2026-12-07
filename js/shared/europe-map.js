@@ -15,8 +15,7 @@ const LABEL_AT = {
 // Too small to click as shapes, so they are drawn as dots.
 const MICRO_STATES = { ad: [1.55, 42.55], mc: [7.42, 43.74], sm: [12.45, 43.94], mt: [14.42, 35.9], lu: [6.12, 49.78] };
 const MICRO_R = 8;   // big enough to read the colour
-// Small countries that still get a label.
-const ALWAYS_LABEL = new Set(['ie', 'pt', 'cy', 'me', 'mk', 'si', 'il', 'am', 'ge', 'az', 'md', 'ee', 'lv', 'lt', 'al', 'ba', 'be', 'nl', 'ch', 'dk']);
+// Every country drawn as a shape gets its code; small ones in a smaller font.
 const BIG_ENOUGH = 2200;   // px² on the 960-wide drawing
 
 /**
@@ -115,7 +114,7 @@ export function createEuropeMap(svg, topology, handlers = {}) {
   participants.forEach(f => {
     position[idOf(f)] = anchor(f);
     const area = path.area(f);
-    if (area > BIG_ENOUGH || ALWAYS_LABEL.has(idOf(f))) labelSize[idOf(f)] = area < BIG_ENOUGH ? 9 : 11;
+    if (!MICRO_STATES[idOf(f)]) labelSize[idOf(f)] = area < BIG_ENOUGH ? 9 : 11;
   });
 
   root.append('g').selectAll('circle').data(Object.keys(MICRO_STATES)).join('circle')
@@ -147,7 +146,6 @@ export function createEuropeMap(svg, topology, handlers = {}) {
   const labelled = [...Object.keys(labelSize), 'yu', 'au'];
   const labels = svg.append('g').attr('class', 'map-labels').selectAll('text').data(labelled).join('text')
     .attr('data-label', id => id).attr('text-anchor', 'middle')
-    .classed('boxed-label', id => id === 'yu')
     .attr('font-size', id => labelSize[id] ?? 10.5)
     .attr('x', id => position[id][0]).attr('y', id => position[id][1] + 4)
     .text(id => id.toUpperCase());
@@ -187,7 +185,7 @@ export function createEuropeMap(svg, topology, handlers = {}) {
       countries.classed('is-dim', id => !!ids && !ids.has(id));
     },
     /** Mark countries that have no data at all, e.g. were in no final in the selected years. */
-    // They look like the countries outside Eurovision: grey, with no label or hover.
+    // They are grey like the countries outside Eurovision, keep their code (in grey), and have no hover.
     markAbsent(isAbsent) {
       const absent = id => !!isAbsent?.(id);
       countries.classed('is-absent', absent);

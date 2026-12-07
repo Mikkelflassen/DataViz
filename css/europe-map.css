@@ -15,8 +15,6 @@
 /* a micro-state dot without data is left out: it can't be hovered or clicked anyway */
 .country.micro:is(.is-absent, .is-inert) { display: none; }
 .country.boxed.is-absent { stroke: var(--line); }
-.map-labels text.is-absent { display: none; }
-/* The Yugoslavia box is not recognisable as a country without its code, so when empty it
-   keeps its code (in grey). Like every grey country it has no hover. */
-.map-labels text.boxed-label.is-absent { display: inline; fill: var(--muted); }
+/* a country without data keeps its code, in grey */
+.map-labels text.is-absent { fill: var(--muted); }
 .country.is-inert { pointer-events: none; cursor: default; }
