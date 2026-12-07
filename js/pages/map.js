@@ -88,47 +88,30 @@ startPage(async () => {
   // Short tooltips: average, total points, finals.
   const tipLines = (title, avg, points, finals) => `<b>${title}</b><br>` +
     `<span class="m">Average ${signed(avg)}</span><br><span class="m">Total points ${thousands(points)}</span><br><span class="m">Finals ${finals}</span>`;
-  // Only the historical boxes can be hovered without data (see europe-map.css); the
-  // tooltip then says why the box is empty.
-  const noDataTip = (title, why) => `<b>${title}</b><br><span class="m">${why}</span>`;
-  const finalsWord = n => `${n} final${n === 1 ? '' : 's'}`;
   function countryTip(id) {
-    const years = yearsLabel(state.from, state.to);
-    if (!state.focus) {
-      const t = scoreFor(id);
-      if (t) return tipLines(nameOf(id), t.score, t.points, t.finals);
-      const all = totalFor(id);
-      return noDataTip(nameOf(id), all ? `Only ${finalsWord(all.finals)} in ${years}, too few for an average` : `No finals in ${years}`);
-    }
+    if (!state.focus) { const t = scoreFor(id); return t ? tipLines(nameOf(id), t.score, t.points, t.finals) : ''; }
     if (id === state.focus) return `<b>${nameOf(id)}</b><br><span class="m">Selected</span>`;
     const [giver, receiver] = pairFor(id);
     const v = valueFor(id);
-    if (v) return tipLines(`${nameOf(giver)} → ${nameOf(receiver)}`, v.fav, v.points, v.finals);
-    const shared = sharedFinals(giver, receiver);
-    return noDataTip(`${nameOf(giver)} → ${nameOf(receiver)}`,
-      !totals().present.has(id) ? `No finals in ${years}`
-        : shared ? `Only ${finalsWord(shared)} together in ${years}, too few for an average`
-          : `No finals together in ${years}`);
-  }
-  // Finals in the selected years where the giver could vote for the receiver (the vote data
-  // has a row per giver and receiver in every final, 0 points included).
-  const sharedCache = new Map();
-  function sharedFinals(giver, receiver) {
-    const key = `${state.from}-${state.to}-${giver}>${receiver}`;
-    if (!sharedCache.has(key)) {
-      sharedCache.set(key, new Set(votes.filter(v => v.giver === giver && v.receiver === receiver
-        && v.year >= state.from && v.year <= state.to).map(v => v.year)).size);
-    }
-    return sharedCache.get(key);
+    return v ? tipLines(`${nameOf(giver)} → ${nameOf(receiver)}`, v.fav, v.points, v.finals) : '';
   }
 
-  const map = createEuropeMap(d3.select('#map'), topology, {
+  const mapSvg = d3.select('#map');
+  const map = createEuropeMap(mapSvg, topology, {
     enter: (e, id) => highlightCountry(id),
     move: (e, id) => { const html = countryTip(id); if (html) tooltip.show(e, html); else tooltip.hide(); },
     leave: () => { highlightCountry(null); tooltip.hide(); },
-    // clicking the selected country again goes back to the total points
-    // (a country without enough finals can't be picked)
-    click: (e, id) => { if (id === state.focus) setFocus(null); else if (selectable(id)) setFocus(id); },
+    click: (e, id) => {
+      if (e.currentTarget.classList.contains('is-absent')) {
+        if (state.focus) setFocus(null);
+        return;
+      }
+      // a country without enough finals in these years can't be picked
+      if (id === state.focus) setFocus(null); else if (selectable(id)) setFocus(id);
+    },
+  });
+  mapSvg.on('click.reset', event => {
+    if (state.focus && event.target.matches('.map-context path')) setFocus(null);
   });
 
   // ---------- strongest bonds
@@ -265,10 +248,11 @@ startPage(async () => {
     const bonds = state.bonds ? strongestBonds() : [];
     const years = yearsLabel(state.from, state.to);
     // No data: in no final in these years, or too few finals (with the selected country) for
-    // an average. Drawn like the countries outside Eurovision, and can't be hovered or picked.
+    // an average. Grey countries can clear a selection, but cannot become the selected country.
     const noData = focus ? id => id !== focus && !valueFor(id) : id => !scoreFor(id);
     const absentFill = 'var(--land)', absentInk = 'transparent';
     map.markAbsent(noData);
+    mapSvg.classed('has-selected-country', !!focus);
     for (const option of $('focus').options) option.disabled = !!option.value && !selectable(option.value);
 
     if (!focus) {
@@ -290,8 +274,8 @@ startPage(async () => {
       // ---------- one country: favoritism toward it or from it
       const name = nameOf(focus);
       map.paint({
-        fill: id => (id === focus ? 'var(--fg)' : noData(id) ? absentFill : colour(valueFor(id).fav)),
-        ink: id => (id === focus ? 'var(--bg)' : noData(id) ? absentInk : colour.ink(valueFor(id).fav)),
+        fill: id => (id === focus ? 'var(--country-selected)' : noData(id) ? absentFill : colour(valueFor(id).fav)),
+        ink: id => (id === focus ? '#fff' : noData(id) ? absentInk : colour.ink(valueFor(id).fav)),
       });
       map.markSelected(focus);
       $('map-title').textContent = incoming ? `Favoritism toward ${name}` : `Favoritism from ${name}`;
@@ -310,10 +294,10 @@ startPage(async () => {
       ? `Map of Europe coloured by favoritism ${incoming ? 'toward' : 'from'} ${nameOf(focus)}`
       : 'Map of Europe coloured by points received per final, compared with the average entry');
 
-    // "Given" and "With <country>" need a country
+    // "Given" and "With <country>" need a country.
     $('dir-out').disabled = !focus;
-    $('bond-scope-focus').disabled = !focus;
     $('dir-out').title = focus ? '' : 'Select a country to see what it gives';
+    $('bond-scope-focus').disabled = !focus;
     $('bond-scope-focus').title = focus ? '' : 'Select a country to see its pairs';
     drawLegend();
 
@@ -332,7 +316,7 @@ startPage(async () => {
     state.focus = id || null;
     $('focus').value = id || '';
     if (!state.focus) {
-      // the overview only has one direction and one scope
+      // The overview only has one direction and one scope.
       state.direction = 'in';
       pressed($('direction'), 'in');
       if (state.bondScope === 'focus') { state.bondScope = 'all'; pressed($('bond-scope'), 'all'); }
